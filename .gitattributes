@@ -1,0 +1,7 @@
+/aHMI[[:space:]]Install[[:space:]]Tool[[:space:]]Dependencies/.Required/MicrosoftEdgeWebView2RuntimeInstallerX64.exe filter=lfs diff=lfs merge=lfs -text
+/aHMI[[:space:]]Install[[:space:]]Tool[[:space:]]Dependencies/.Required/TC31-FULL-Setup.3.1.4024.53.exe filter=lfs diff=lfs merge=lfs -text
+/aHMI[[:space:]]Install[[:space:]]Tool[[:space:]]Dependencies/.Required/aHMIBackend_2.0.0.26_x64.msi filter=lfs diff=lfs merge=lfs -text
+/aHMI[[:space:]]Install[[:space:]]Tool[[:space:]]Dependencies/.Required/aHMIOptimateFrontend_2.0.0.26_x64.msi filter=lfs diff=lfs merge=lfs -text
+/aHMI[[:space:]]Install[[:space:]]Tool[[:space:]]Dependencies/.Required/aHMI_1.19.0.30212_fw35.msi filter=lfs diff=lfs merge=lfs -text
+/aHMI[[:space:]]Install[[:space:]]Tool[[:space:]]Dependencies/.Required/aHMI_1.19.0.30234_x64.msi filter=lfs diff=lfs merge=lfs -text
+/aHMI[[:space:]]Install[[:space:]]Tool[[:space:]]Dependencies/.Required/windowsdesktop-runtime-6.0.31-win-x64.exe filter=lfs diff=lfs merge=lfs -text

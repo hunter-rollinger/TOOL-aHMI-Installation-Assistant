@@ -1,0 +1,89 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<asmv1:assembly xsi:schemaLocation="urn:schemas-microsoft-com:asm.v1 assembly.adaptive.xsd" manifestVersion="1.0" xmlns:asmv1="urn:schemas-microsoft-com:asm.v1" xmlns="urn:schemas-microsoft-com:asm.v2" xmlns:asmv2="urn:schemas-microsoft-com:asm.v2" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns:co.v1="urn:schemas-microsoft-com:clickonce.v1" xmlns:asmv3="urn:schemas-microsoft-com:asm.v3" xmlns:dsig="http://www.w3.org/2000/09/xmldsig#" xmlns:co.v2="urn:schemas-microsoft-com:clickonce.v2">
+  <asmv1:assemblyIdentity name="ShiftRegisterDesigner.exe" version="1.0.0.1" publicKeyToken="35b555e8b7d0f19c" language="neutral" processorArchitecture="x86" type="win32" />
+  <application />
+  <entryPoint>
+    <assemblyIdentity name="ShiftRegisterDesigner" version="1.0.0.0" language="neutral" processorArchitecture="x86" />
+    <commandLine file="ShiftRegisterDesigner.exe" parameters="" />
+  </entryPoint>
+  <trustInfo>
+    <security>
+      <applicationRequestMinimum>
+        <PermissionSet Unrestricted="true" ID="Custom" SameSite="site" />
+        <defaultAssemblyRequest permissionSetReference="Custom" />
+      </applicationRequestMinimum>
+      <requestedPrivileges xmlns="urn:schemas-microsoft-com:asm.v3">
+        <!--
+          UAC Manifest Options
+          If you want to change the Windows User Account Control level replace the 
+          requestedExecutionLevel node with one of the following.
+
+        <requestedExecutionLevel  level="asInvoker" uiAccess="false" />
+        <requestedExecutionLevel  level="requireAdministrator" uiAccess="false" />
+        <requestedExecutionLevel  level="highestAvailable" uiAccess="false" />
+
+         If you want to utilize File and Registry Virtualization for backward 
+         compatibility then delete the requestedExecutionLevel node.
+    -->
+        <requestedExecutionLevel level="asInvoker" uiAccess="false" />
+      </requestedPrivileges>
+    </security>
+  </trustInfo>
+  <dependency>
+    <dependentOS>
+      <osVersionInfo>
+        <os majorVersion="5" minorVersion="1" buildNumber="2600" servicePackMajor="0" />
+      </osVersionInfo>
+    </dependentOS>
+  </dependency>
+  <dependency>
+    <dependentAssembly dependencyType="preRequisite" allowDelayedBinding="true">
+      <assemblyIdentity name="Microsoft.Windows.CommonLanguageRuntime" version="4.0.30319.0" />
+    </dependentAssembly>
+  </dependency>
+  <dependency>
+    <dependentAssembly dependencyType="install" allowDelayedBinding="true" codebase="HelixToolkit.dll" size="4608">
+      <assemblyIdentity name="HelixToolkit" version="2015.1.621.0" publicKeyToken="52AA3500039CAF0D" language="neutral" processorArchitecture="msil" />
+      <hash>
+        <dsig:Transforms>
+          <dsig:Transform Algorithm="urn:schemas-microsoft-com:HashTransforms.Identity" />
+        </dsig:Transforms>
+        <dsig:DigestMethod Algorithm="http://www.w3.org/2000/09/xmldsig#sha1" />
+        <dsig:DigestValue>kWpMmAm1qujhn9RqzZhrC4J/XbU=</dsig:DigestValue>
+      </hash>
+    </dependentAssembly>
+  </dependency>
+  <dependency>
+    <dependentAssembly dependencyType="install" allowDelayedBinding="true" codebase="HelixToolkit.Wpf.dll" size="514560">
+      <assemblyIdentity name="HelixToolkit.Wpf" version="2015.1.479.0" publicKeyToken="52AA3500039CAF0D" language="neutral" processorArchitecture="msil" />
+      <hash>
+        <dsig:Transforms>
+          <dsig:Transform Algorithm="urn:schemas-microsoft-com:HashTransforms.Identity" />
+        </dsig:Transforms>
+        <dsig:DigestMethod Algorithm="http://www.w3.org/2000/09/xmldsig#sha1" />
+        <dsig:DigestValue>B1j4WT+IBjcgMUP+yIxUHACiEMo=</dsig:DigestValue>
+      </hash>
+    </dependentAssembly>
+  </dependency>
+  <dependency>
+    <dependentAssembly dependencyType="install" allowDelayedBinding="true" codebase="ShiftRegisterDesigner.exe" size="56320">
+      <assemblyIdentity name="ShiftRegisterDesigner" version="1.0.0.0" language="neutral" processorArchitecture="x86" />
+      <hash>
+        <dsig:Transforms>
+          <dsig:Transform Algorithm="urn:schemas-microsoft-com:HashTransforms.Identity" />
+        </dsig:Transforms>
+        <dsig:DigestMethod Algorithm="http://www.w3.org/2000/09/xmldsig#sha1" />
+        <dsig:DigestValue>4/NpYn4m+rNQs3aALQZ0qdGExto=</dsig:DigestValue>
+      </hash>
+    </dependentAssembly>
+  </dependency>
+  <file name="ShiftRegisterDesigner.exe.config" size="159">
+    <hash>
+      <dsig:Transforms>
+        <dsig:Transform Algorithm="urn:schemas-microsoft-com:HashTransforms.Identity" />
+      </dsig:Transforms>
+      <dsig:DigestMethod Algorithm="http://www.w3.org/2000/09/xmldsig#sha1" />
+      <dsig:DigestValue>1MarUy3RuVvHLdw5ozZo3o7j39I=</dsig:DigestValue>
+    </hash>
+  </file>
+<publisherIdentity name="CN=GD\bertuzz5" issuerKeyHash="a6610b29b01ba93d884743fa365a9482159b6c3d" /><Signature Id="StrongNameSignature" xmlns="http://www.w3.org/2000/09/xmldsig#"><SignedInfo><CanonicalizationMethod Algorithm="http://www.w3.org/2001/10/xml-exc-c14n#" /><SignatureMethod Algorithm="http://www.w3.org/2000/09/xmldsig#rsa-sha1" /><Reference URI=""><Transforms><Transform Algorithm="http://www.w3.org/2000/09/xmldsig#enveloped-signature" /><Transform Algorithm="http://www.w3.org/2001/10/xml-exc-c14n#" /></Transforms><DigestMethod Algorithm="http://www.w3.org/2000/09/xmldsig#sha1" /><DigestValue>XNcPeKsqQm5VZJzIaW/53ArnAIc=</DigestValue></Reference></SignedInfo><SignatureValue>IICTo6iLwvowoOpjSsHyWj3JnTjC1S1rYO7x1Ql+4LivE7vE/M2LW+zku5PU1CA+HmoDV4wlzA/odD5MkefgjQxDdMjbb6ez2q8PdnvNQ/IDMBBIHIiLoTSQ+XZhKqHDYeSW9SNI4AcdvEWlTH+3lQwZv/NME8RC/qW5p1JpTWE=</SignatureValue><KeyInfo Id="StrongNameKeyInfo"><KeyValue><RSAKeyValue><Modulus>rYgZ9UOeVaQpX+hdAb56sB5cEyCH2Gzq1JjGdd5OOETjEnMXIefGTAm3dgWF7O9zcg1lThKXs+A8AtxPVY3KrxcvVZ4NyvYiMO6hj4T1iGT0F10NAW6i3jVT0MLsogoSwamimpP5PMRha64PSCP/GKVe//i1AJDyR6pyJ1A+nts=</Modulus><Exponent>AQAB</Exponent></RSAKeyValue></KeyValue><msrel:RelData xmlns:msrel="http://schemas.microsoft.com/windows/rel/2005/reldata"><r:license xmlns:r="urn:mpeg:mpeg21:2003:01-REL-R-NS" xmlns:as="http://schemas.microsoft.com/windows/pki/2005/Authenticode"><r:grant><as:ManifestInformation Hash="8700e70adcf96f69c89c64556e422aab780fd75c" Description="" Url=""><as:assemblyIdentity name="ShiftRegisterDesigner.exe" version="1.0.0.1" publicKeyToken="35b555e8b7d0f19c" language="neutral" processorArchitecture="x86" type="win32" /></as:ManifestInformation><as:SignedBy /><as:AuthenticodePublisher><as:X509SubjectName>CN=GD\bertuzz5</as:X509SubjectName></as:AuthenticodePublisher></r:grant><r:issuer><Signature Id="AuthenticodeSignature" xmlns="http://www.w3.org/2000/09/xmldsig#"><SignedInfo><CanonicalizationMethod Algorithm="http://www.w3.org/2001/10/xml-exc-c14n#" /><SignatureMethod Algorithm="http://www.w3.org/2000/09/xmldsig#rsa-sha1" /><Reference URI=""><Transforms><Transform Algorithm="http://www.w3.org/2000/09/xmldsig#enveloped-signature" /><Transform Algorithm="http://www.w3.org/2001/10/xml-exc-c14n#" /></Transforms><DigestMethod Algorithm="http://www.w3.org/2000/09/xmldsig#sha1" /><DigestValue>cDDpNZJGpvuLpHD27zwkQAG3m4U=</DigestValue></Reference></SignedInfo><SignatureValue>epIj55azWaXyMehCL4LCgI2IDsdZNQ5LsWrDc18eFeRwrClwkMmELlSpXso6t2Ux8n+aRUx7969hYpZPjlCVCTgtEo7a2RQLLF7wj4oqlSA9b8Ui0fG8FXZOrOI82MI5XmnK2ziRdB5xyctH0j+aZI0PCdG6apjl8zKgpc03BCM=</SignatureValue><KeyInfo><KeyValue><RSAKeyValue><Modulus>rYgZ9UOeVaQpX+hdAb56sB5cEyCH2Gzq1JjGdd5OOETjEnMXIefGTAm3dgWF7O9zcg1lThKXs+A8AtxPVY3KrxcvVZ4NyvYiMO6hj4T1iGT0F10NAW6i3jVT0MLsogoSwamimpP5PMRha64PSCP/GKVe//i1AJDyR6pyJ1A+nts=</Modulus><Exponent>AQAB</Exponent></RSAKeyValue></KeyValue><X509Data><X509Certificate>MIIBxTCCAS6gAwIBAgIQEUNcOcMy64tJ+//TyFwyRzANBgkqhkiG9w0BAQUFADAhMR8wHQYDVQQDHhYARwBEAFwAYgBlAHIAdAB1AHoAegA1MB4XDTE1MDMyNjEzNTgyNFoXDTE2MDMyNTE5NTgyNFowITEfMB0GA1UEAx4WAEcARABcAGIAZQByAHQAdQB6AHoANTCBnzANBgkqhkiG9w0BAQEFAAOBjQAwgYkCgYEArYgZ9UOeVaQpX+hdAb56sB5cEyCH2Gzq1JjGdd5OOETjEnMXIefGTAm3dgWF7O9zcg1lThKXs+A8AtxPVY3KrxcvVZ4NyvYiMO6hj4T1iGT0F10NAW6i3jVT0MLsogoSwamimpP5PMRha64PSCP/GKVe//i1AJDyR6pyJ1A+ntsCAwEAATANBgkqhkiG9w0BAQUFAAOBgQCcj7ZmAUyZC7yS0J/grlGS9kzppLZQSSSlzNRkX/2QGAOKP7+cVivm+vpZxvEI11+gn6qelyT1sGTbt5R5mSr7WPp6bvtV/3GxlAsdq2bx5R6fHqGm+aO7jb/QSlb0RgmhgYqWah4WqPV5WYMobhvqj0VWLXMOMHFdPVoX+3VY9g==</X509Certificate></X509Data></KeyInfo></Signature></r:issuer></r:license></msrel:RelData></KeyInfo></Signature></asmv1:assembly>

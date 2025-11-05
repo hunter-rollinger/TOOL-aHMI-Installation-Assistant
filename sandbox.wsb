@@ -1,0 +1,16 @@
+<Configuration>
+	<MappedFolders>
+		<MappedFolder>
+			<HostFolder>C:\Sandbox Share</HostFolder>
+			<SandboxFolder></SandboxFolder>
+			<ReadOnly>false</ReadOnly>
+		</MappedFolder>
+	</MappedFolders>
+	<vGPU>disable</vGPU>
+	<Networking>disable</Networking>
+	<AudioInput>disable</AudioInput>
+	<VideoInput>disable</VideoInput>
+	<ProtectedClient>enable</ProtectedClient>
+	<PrinterRedirection>disable</PrinterRedirection>
+	<MemoryInMB>8192</MemoryInMB>
+</Configuration>
