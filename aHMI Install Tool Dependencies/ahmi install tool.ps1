@@ -8,6 +8,8 @@ $server_ip_address = "192.168.1.105"        # ahmi server ip address. if left bl
 $device_ip_address = "192.168.1.105"        # ip address of device being configured. if same as server leave empty.
 
 # probably should leave these variables alone
+$app_install_default_timeout = 3            # time in minutes
+$app_install_extended_timeout = 10          # time in minutes
 $ahmiv2_dependencies_version = "6.0.31"
 $selection = $null
 $script_path = Split-Path -Parent $PSCommandPath
@@ -102,7 +104,7 @@ $apps = [PSCustomObject]@{
 #region | functions
 function restart-as-admin { param([switch]$force)
     if ($force -or -not ([Security.Principal.WindowsPrincipal] [Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole] "Administrator")) {
-        Start-Process powershell "-ExecutionPolicy Bypass -WindowStyle Maximized -File `"$PSCommandPath`"" -Verb RunAs
+        Start-Process powershell "-ExecutionPolicy Bypass -File `"$PSCommandPath`"" -Verb RunAs
         exit
     }
 }
@@ -119,7 +121,34 @@ function test-installed {param($name, $version)
     return $result
 }
 
-function install-application {param ($pgm_to_install, [switch]$skip_install_check, [switch]$ignore_timeout)
+function monitor-progress{ param($InstallerPath,$PipeName = "DotNetInstallSection")
+    $mmf = [System.IO.MemoryMappedFiles.MemoryMappedFile]::CreateOrOpen($PipeName, 1024)
+    $accessor = $mmf.CreateViewAccessor()
+    $process = Start-Process -FilePath $InstallerPath -ArgumentList "/quiet /norestart /pipe $PipeName" -PassThru
+
+    do {
+        Start-Sleep -Seconds 2
+        $downloadProgress = $accessor.ReadByte(0)   # m_downloadSoFar
+        $installProgress  = $accessor.ReadByte(1)   # m_installSoFar
+        Write-Host "Download: $([math]::Round(($downloadProgress/255)*100))% | Install: $([math]::Round(($installProgress/255)*100))%"
+    } while (-not $process.HasExited)
+}
+
+function Show-ProgressBar { param($percent)
+    $width = [Console]::WindowWidth - 10
+    if ($width -lt 10) { $width = 10 }
+    $filled = [math]::Round(($percent / 100) * $width)
+    $empty = $width - $filled
+
+    $bar = "[" + ("#" * $filled) + ("." * $empty) + "]"
+    $percentText = "{0,3}%" -f $percent
+
+    # Move cursor to start of line and overwrite
+    Write-Host "`r$bar $percentText" -NoNewline
+}
+
+function install-application {param ($pgm_to_install, [switch]$skip_install_check, [switch]$longasstimeout, [switch]$extendedtimeout)
+    <# DEBUGGING #> $stopwatch = [system.diagnostics.stopwatch]::startnew() 
     $pgm = $null
     $find_installer = $pgm_to_install.find_installer
     $pgm_name = Get-ChildItem -Path "$script_path" -Recurse | Where-Object {$_.FullName -like "*$find_installer*"}
@@ -128,24 +157,36 @@ function install-application {param ($pgm_to_install, [switch]$skip_install_chec
         $is_installed = $null
         $is_installed = test-installed $pgm_to_install.installed_name $pgm_to_install.installed_version
         if (($null -eq $is_installed) -or ($skip_install_check -eq $true)) {
-            Write-Host "Installing $pgm_name. Please Wait..."
+            if ($longasstimeout) { $timeout_in_minutes = 30 }       # 30 minute long ass timeout
+            elseif ($extendedtimeout) { $timeout_in_minutes = 10 }  # 10 minute extended timeout
+            else {  $timeout_in_minutes = 3 }                       # 3 minute default timeout
+            $timeout = $timeout_in_minutes * 60                     # convert minutes to seconds
+            Write-Host "Installing $pgm_name. Please Wait up to $timeout_in_minutes minutes..."
             $process = Start-Process $pgm -ArgumentList $pgm_to_install.install_args -PassThru
-            $timeout = 180000   # 3 minutes in milliseconds
-            if ((($ignore_timeout -eq $false) -and ($process.WaitForExit($timeout))) -or (($ignore_timeout -eq $true) -and ($process.WaitForExit()))) {
+            while (-not $process.HasExited -and $stopwatch.Elapsed.TotalSeconds -lt $timeout) {
+                $width = [console]::WindowWidth - 2
+                $size = 5
+                if ($width -lt $size) {$width = $size + 2}
+                $start = [Math]::Floor($stopwatch.ElapsedMilliseconds / 100) % ($width - $size)
+                $bar = '['+('.'*$start)+('#'*$size)+('.'*($width-$size-$start))+']'
+                Write-Host "`r$bar" -NoNewline
+                Start-Sleep -Milliseconds 100
+            }
+            if ($process.HasExited) {
                 $is_installed = test-installed $pgm_to_install.installed_name $pgm_to_install.installed_version
-                if ($null -eq $is_installed) {
-                    Write-Error "$pgm_name failed to install."
-                } else {
-                    Write-Host "$pgm_name installed successfully."
-                }
+                if ($null -eq $is_installed) { Write-Warning "$pgm_name failed to install." }
+                else {  Write-Host "`n$pgm_name installed successfully." }
             } else {
-                Write-Error "$pgm_name may have failed to install."
+                Write-Warning "`n$pgm_name may have failed to install."
                 $process.Kill()
             }
         } else {
             Write-Warning "$pgm_name is already installed. Skipping..."
         }
     }
+    <# DEBUGGING #> $stopwatch.stop()
+    <# DEBUGGING #> $total_seconds = [Math]::Round($stopwatch.elapsed.totalseconds)
+    <# DEBUGGING #> Write-Host "$pgm_name finished installing at {TIME} in $total_seconds seconds."
 }
 
 function set-firewall-rule {
@@ -156,7 +197,7 @@ function set-firewall-rule {
 }
 
 function install-default {
-    install-application $apps.dependencies.dotnet_runtime
+    install-application $apps.dependencies.dotnet_runtime -extendedtimeout
     install-application $apps.dependencies.aspnet_core
     install-application $apps.dependencies.windows_desktop_runtime
     install-application $apps.dependencies.msedge_webview2
@@ -175,6 +216,7 @@ function append-file-content { param($new_info, $file)
         Write-Host "Configured Windows Hosts File"
     }
 }
+
 #endregion | functions
 
 
@@ -198,22 +240,23 @@ $form.MinimizeBox = $false
 
 # installation options
 $options = @("","aHMI for Development","aHMI for Viewing","Update aHMI","aHMI Server on Machine PLC","aHMI Server on Dedicated HMI","aHMI Client")
+$btn_ref = $options | ForEach-Object { $_ -replace '\s','' }
 $xPos = 20
 $yPos = 20
 
 # create buttons with confirmation popup on click
 for ($i = 1; $i -lt $options.Count; $i++) {
-    $opt = $options[$i]
     $btn = New-Object System.Windows.Forms.Button
-    $btn.Text = $opt
+    $btn.Text = $options[$i]
     $btn.Font = New-Object System.Drawing.Font("Consolas",12,[System.Drawing.FontStyle]::Bold)
     $btn.Size = New-Object System.Drawing.Size(150,50)
     $btn.Location = New-Object System.Drawing.Point($xPos,$yPos)
+    $btn.name = $btn_ref[$i]
 
     # tie number to confirmation dialog yes button (pain)
     $handler = [scriptblock]::Create(@"
         `$result = [System.Windows.Forms.MessageBox]::Show(
-            'You have selected $opt, is this correct?',
+            'You have selected $($options[$i]), is this correct?',
             'Selection Confirmation',
             [System.Windows.Forms.MessageBoxButtons]::YesNo,
             [System.Windows.Forms.MessageBoxIcon]::Question
@@ -235,6 +278,16 @@ for ($i = 1; $i -lt $options.Count; $i++) {
     }
 }
 
+# checking for frontend or backend can take some time depending on the pc and number of apps installed
+Write-Output "Please wait a moment..."
+$backend_installed = test-installed $apps.ahmi.backend.installed_name $apps.ahmi.backend.installed_version
+$frontend_installed = test-installed $apps.ahmi.frontend.installed_name $apps.ahmi.frontend.installed_version
+
+# disable update button if ahmi frontend or backend is not installed
+if (-not ([bool]$backend_installed -or [bool]$frontend_installed)) {
+    $form.Controls["$($btn_ref[3])"].Enabled = $false    # update ahmi button
+}
+
 $form.ShowDialog()
 Clear-Host
 
@@ -242,7 +295,7 @@ Clear-Host
 if ($null -eq $server_ip_address) { $server_ip_address = $default_ip }
 if ($null -eq $device_ip_address) { $device_ip_address = $server_ip_address }
 if ($null -eq $server_ip_address) {
-    Write-Error "TwinCAT Version Not Defined. Please Fix Inside Script."
+    Write-Warning "TwinCAT Version Not Defined. Please Fix Inside Script."
     pause
     exit
 }
@@ -253,7 +306,7 @@ switch ($selection) {
         install-default
         install-application $apps.optional.applicationdesigner
         install-application $apps.optional.librarybrowser
-        install-application $apps.optional.twincat -ignore_timeout
+        install-application $apps.optional.twincat -longasstimeout
         append-file-content  "$default_ip    $default_hostname" $hosts_file
     }
 
@@ -281,7 +334,7 @@ switch ($selection) {
         install-application $apps.optional.applicationdesigner
         install-application $apps.optional.notepadpp
         install-application $apps.optional.ultravnc
-        install-application $apps.optional.twincat -ignore_timeout
+        install-application $apps.optional.twincat -longasstimeout
         append-file-content  "$server_ip_address    $default_hostname" $hosts_file
     }
 
@@ -289,17 +342,17 @@ switch ($selection) {
         install-default
         install-application $apps.optional.notepadpp
         install-application $apps.optional.ultravnc
-        install-application $apps.optional.twincat -ignore_timeout
+        install-application $apps.optional.twincat -longasstimeout
         append-file-content  "$server_ip_address    $default_hostname" $hosts_file
     }
 
     default { 
         $popup = New-Object -ComObject WScript.Shell
-        $result = $popup.popup("Skipping will result in only required items being installed.",0,"Selection Result Invalid",2+48)
+        $result = $popup.popup("Ignoring will result in only required items being installed.",0,"Selection Result Invalid",2+48)
         switch ($result) {
-            3 { exit }              # stop
+            3 { exit }              # abort
             4 { restart-as-admin -force }  # retry
-            5 { install-default }   # skip
+            5 { install-default }   # ignore
             default { exit }        # failsafe
         }
      }
