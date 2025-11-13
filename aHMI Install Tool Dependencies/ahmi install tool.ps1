@@ -1,9 +1,9 @@
 #region | variable declarations and type additions
 # add external types
-Add-Type -AssemblyName System.Windows.Forms
 Add-Type -AssemblyName System.Drawing
-$current_ip = (Get-NetIPAddress -AddressFamily IPv4 | Where-Object {$_.InterfaceAlias -notlike "*Loopback" -and $_.IPAddress -notlike "169.*" -and $_.IPAddress -notlike "0.*"} | Select-Object -First 1).IPAddress
+Add-Type -AssemblyName System.Windows.Forms
 $loopback_ip = (Get-NetIPAddress -AddressFamily IPv4 | Where-Object { $_.InterfaceAlias -like "*Loopback*" }).IPAddress
+$current_ip = (Get-NetIPAddress -AddressFamily IPv4 | Where-Object {$_.InterfaceAlias -notlike "*Loopback" -and $_.IPAddress -notlike "169.*" -and $_.IPAddress -notlike "0.*"} | Select-Object -First 1).IPAddress
 
 # default user prompted values
 $twincat_version = "4024"               # should match version of twincat you want to install.
@@ -15,7 +15,7 @@ $current_hostname = $env:COMPUTERNAME   # default device name.
 $app_install_timeout = [PSCustomObject]@{
     default = 3
     extended = 10
-    unreasonable = 30
+    notimeout = 90
 }
 $ahmi_hostname = "hmi.gd.local"
 $ahmiv2_dependencies_version = "6.0.31"     # version of .net, asp.net, windowsdesktopruntime
@@ -27,22 +27,22 @@ $hosts_file = "C:\Windows\System32\drivers\etc\hosts"
 $info_prompt = [PSCustomObject]@{
     twincat = @{
         default = $twincat_version
-        label = "TwinCAT Version (Required):"
+        label = "TwinCAT Version:"
         output = $null
     }
     ahmi_server_ip = @{
         default = $server_ip_address
-        label = "aHMI Server IP (Required):"
+        label = "aHMI Server IP:"
         output = $null
     }
     device_ip = @{
         default = $device_ip_address
-        label = "Device IP Address (Optional):"
+        label = "Device IP Address:"
         output = $null
     }
     device_hostname = @{
         default = $current_hostname
-        label = "Device Hostname (Optional):"
+        label = "Device Hostname:"
         output = $null
     }
 }
@@ -51,80 +51,80 @@ $info_prompt = [PSCustomObject]@{
 $apps = [PSCustomObject]@{
     dependencies = @{
         dotnet_runtime = @{
-            find_installer = "dotnet-runtime"
-            installed_name = ".net runtime"
+            find_installer = 'dotnet-runtime'
+            installed_name = '.net runtime'
             installed_version = "*$ahmiv2_dependencies_version*"
-            install_args = "/install /quiet /norestart"
+            install_args = '/install /quiet /norestart'
         }
         aspnet_core = @{
-            find_installer = "aspnetcore-runtime"
-            installed_name = "asp.net core"
+            find_installer = 'aspnetcore-runtime'
+            installed_name = 'asp.net core'
             installed_version = "*$ahmiv2_dependencies_version*"
-            install_args = "/install /quiet /norestart"
+            install_args = '/install /quiet /norestart'
         }
         windows_desktop_runtime = @{
-            find_installer = "windowsdesktop-runtime"
-            installed_name = "windows desktop runtime"
+            find_installer = 'windowsdesktop-runtime'
+            installed_name = 'windows desktop runtime'
             installed_version = "*$ahmiv2_dependencies_version*"
-            install_args = "/install /quiet /norestart"
+            install_args = '/install /quiet /norestart'
         }
         msedge_webview2 = @{
-            find_installer = "microsoftedgewebview2runtime"
-            installed_name = "webview2"
-            installed_version = "**"
-            install_args = "/silent /install"
+            find_installer = 'microsoftedgewebview2runtime'
+            installed_name = 'webview2'
+            installed_version = '**'
+            install_args = '/silent /install'
         }
     }
     ahmi = @{
         backend = @{
-            find_installer = "ahmibackend"
-            installed_name = "ahmiv2backend"
-            installed_version = "**"
-            install_args = "/quiet /norestart"
+            find_installer = 'ahmibackend'
+            installed_name = 'ahmiv2backend'
+            installed_version = '**'
+            install_args = '/quiet /norestart'
         }
         frontend = @{
-            find_installer = "ahmioptimatefrontend"
-            installed_name = "ahmioptimatefrontend"
-            installed_version = "**"
-            install_args = "/quiet /norestart"
+            find_installer = 'ahmioptimatefrontend'
+            installed_name = 'ahmioptimatefrontend'
+            installed_version = '**'
+            install_args = '/quiet /norestart'
         }
         servicecontroller = @{
-            find_installer = "servicecontroller"
-            installed_name = "servicecontroller"
-            installed_version = "**"
-            install_args = "/quiet /norestart"
+            find_installer = 'servicecontroller'
+            installed_name = 'servicecontroller'
+            installed_version = '**'
+            install_args = '/quiet /norestart'
         }
     }
     optional = @{
         applicationdesigner = @{
-            find_installer = "applicationdesigner"
-            installed_name = "applicationdesigner"
-            installed_version = "**"
-            install_args = "/quiet /norestart"
+            find_installer = 'applicationdesigner'
+            installed_name = 'applicationdesigner'
+            installed_version = '**'
+            install_args = '/quiet /norestart'
         }
         librarybrowser = @{
-            find_installer = "librarybrowser"
-            installed_name = "librarybrowser"
-            installed_version = "**"
-            install_args = "/quiet /norestart"
+            find_installer = 'librarybrowser'
+            installed_name = 'librarybrowser'
+            installed_version = '**'
+            install_args = '/quiet /norestart'
         }
         twincat = @{
-            find_installer = "tc31-xar"
-            installed_name = "tc31-xar"
+            find_installer = 'tc31-xar'
+            installed_name = 'tc31-xar'
             installed_version = "*$twincat_version*"
-            install_args = "/s /clone_wait /v `"/qr REBOOT=ReallySuppress ALLUSERS=1`""
+            install_args = '/s /clone_wait /v"/qr REBOOT=ReallySuppress ALLUSERS=1"'
         }
         notepadpp = @{
-            find_installer = "npp"
-            installed_name = "notepad++"
-            installed_version = "**"
-            install_args = "/S /NCRC /noUpdater"
+            find_installer = 'npp'
+            installed_name = 'notepad++'
+            installed_version = '**'
+            install_args = '/S /NCRC /noUpdater'
         }
         ultravnc = @{
-            find_installer = "ultravnc"
-            installed_name = "ultravnc"
-            installed_version = "**"
-            install_args = "SERVERVIEWER=1 SERVICE=1 PASSWORD=`"jones`" /quiet"
+            find_installer = 'ultravnc'
+            installed_name = 'ultravnc'
+            installed_version = '**'
+            install_args = 'SERVERVIEWER=1 SERVICE=1 PASSWORD="jones" /quiet'
         }
     }
 }
@@ -151,7 +151,7 @@ function test-installed {param($name, $version)
     return $result
 }
 
-function install-application {param ($pgm_to_install, [switch]$skip_install_check, [switch]$unreasonableTimeout, [switch]$extendedtimeout)
+function install-application {param ($pgm_to_install, [switch]$skip_install_check, [switch]$noTimeout, [switch]$extendedtimeout)
     $stopwatch = [System.Diagnostics.Stopwatch]::StartNew() 
     $pgm = $null
     $find_installer = $pgm_to_install.find_installer
@@ -161,14 +161,14 @@ function install-application {param ($pgm_to_install, [switch]$skip_install_chec
         $is_installed = $null
         $is_installed = test-installed $pgm_to_install.installed_name $pgm_to_install.installed_version
         if (($null -eq $is_installed) -or ($skip_install_check -eq $true)) {
-            if ($unreasonableTimeout) { $timeout_in_minutes = $app_install_timeout.unreasonable }
+            if ($noTimeout) { $timeout_in_minutes = $app_install_timeout.notimeout }
             elseif ($extendedtimeout) { $timeout_in_minutes = $app_install_timeout.extended }
             else {  $timeout_in_minutes = $app_install_timeout.default }
             $timeout = $timeout_in_minutes * 60
             $process = Start-Process $pgm -ArgumentList $pgm_to_install.install_args -PassThru
             $Host.PrivateData.ProgressForegroundColor = [ConsoleColor]::White
             $Host.PrivateData.ProgressBackgroundColor = [ConsoleColor]::DarkGray
-            while (-not $process.HasExited -and $stopwatch.Elapsed.TotalSeconds -lt $timeout) {
+            while (-not $process.HasExited -and ($stopwatch.Elapsed.TotalSeconds -lt $timeout)) {
                 $duration = [Math]::Round($stopwatch.ElapsedMilliseconds) / 1000
                 $minutes_elapsed = [Math]::Round($duration / 60)
                 $seconds_elapsed = [Math]::Round($duration % 60)
@@ -177,7 +177,7 @@ function install-application {param ($pgm_to_install, [switch]$skip_install_chec
                 $progress = @{
                     Activity        = "Installing $pgm_name. This could take up to $timeout_in_minutes minutes."
                     Status          = "Time Elapsed: $elapsed"
-                    PercentComplete = ($duration / $timeout) * 100
+                    PercentComplete = ([Math]::Round($stopwatch.ElapsedMilliseconds) / ($timeout * 1000)) * 100
                 }
                 Write-Progress @progress
                 Start-Sleep -Milliseconds 1000
@@ -249,20 +249,35 @@ function get-info { param([switch]$twincat, [switch]$server_ip, [switch] $device
     $btn_height = 30
     for ($i = 0; $i -lt $prompt_labels.Count; $i++) {
         $label = New-Object System.Windows.Forms.Label
+        $label.Enabled = $text_enabled[$i]
         $label.Text = $prompt_labels[$i]
-        $label.Font = New-Object System.Drawing.Font("Consolas",10,[System.Drawing.FontStyle]::Bold)
+        $label.Font = New-Object System.Drawing.Font("Consolas",12,[System.Drawing.FontStyle]::Bold)
         $label.Location = New-Object System.Drawing.Point(20,$y_coord)
-        $label.Size = New-Object System.Drawing.Size(240,20)
+        $label.Size = New-Object System.Drawing.Size(180,20)
         $infoForm.Controls.Add($label)
+
         $text = New-Object System.Windows.Forms.TextBox
         $text.Enabled = $text_enabled[$i]
         $text.Location = New-Object System.Drawing.Point(($label.Location.X + $label.Size.Width + 20),$y_coord)
-        $text.Font = New-Object System.Drawing.Font("Consolas",10)
+        $text.Font = New-Object System.Drawing.Font("Consolas",12)
         $text.Size = New-Object System.Drawing.Size(($infoForm.ClientSize.Width - $text.Location.X - 20),20)
         if ($text.Enabled) { $text.Text = $prompt_array[$i] }
         $text.Name = $text_ref[$i]
         $infoForm.Controls.Add($text)
         $y_coord += (($infoForm.ClientSize.Height - ($btn_height + 40) -20) / 4)
+    }
+
+    # create event handler to trigger confirmation popup
+    $click_handler = {
+        $confirmation_result = [System.Windows.Forms.MessageBox]::Show(
+        'Is all the provided information correct?',
+        'Data Input Confirmation',
+        [System.Windows.Forms.MessageBoxButtons]::YesNo,
+        [System.Windows.Forms.MessageBoxIcon]::Question
+        )
+        if ($confirmation_result -eq [System.Windows.Forms.DialogResult]::Yes) {
+            $infoForm.DialogResult = [System.Windows.Forms.DialogResult]::OK
+        }
     }
 
     $ok_btn = New-Object System.Windows.Forms.Button
@@ -271,8 +286,9 @@ function get-info { param([switch]$twincat, [switch]$server_ip, [switch] $device
     $ok_btn.Size = New-Object System.Drawing.Size(150,$btn_height)
     $ok_btn.Location = New-Object System.Drawing.Point(($infoForm.ClientSize.Width - $ok_btn.Size.Width - 20),($infoForm.ClientSize.Height - $ok_btn.Size.Height - 20))
     $ok_btn.Name = "ok_btn"
-    $ok_btn.DialogResult = [System.Windows.Forms.DialogResult]::OK
+    $ok_btn.Add_Click($click_handler)
     $infoForm.Controls.Add($ok_btn)
+    $infoForm.AcceptButton = $ok_btn
 
     $cancel_btn = New-Object System.Windows.Forms.Button
     $cancel_btn.Text = "Cancel"
@@ -282,32 +298,56 @@ function get-info { param([switch]$twincat, [switch]$server_ip, [switch] $device
     $cancel_btn.Name = "cancel_btn"
     $cancel_btn.DialogResult = [System.Windows.Forms.DialogResult]::Cancel
     $infoForm.Controls.Add($cancel_btn)
+    $infoForm.CancelButton = $cancel_btn
 
-    $infoForm_result = $infoForm.ShowDialog()
+    $input_valid = $true
+    $rx_byte = '(?:25[0-5]|2[0-4][0-9]|[01]?[0-9][0-9]?)'
+    $rx_ipv4 = "^($rx_byte\.){3}$rx_byte$"
+    $rx_host = '^[A-Za-z][A-Za-z0-9\-]{1,13}[A-Za-z0-9]$'
+    $rx_tc = '^([\d]{4}|[\d]{4}\.[\d]{2})$'
+
+    do {
+        $infoForm_result = $null
+        $infoForm_result = $infoForm.ShowDialog()
+        if (($infoForm.Controls["$($text_ref[0])"].Text -notmatch $rx_tc) -and $server_ip) {
+            Write-Warning "TwinCAT Version is invalid or contains invalid characters. Correct version example:   4024   -OR-   4024.53"; $input_valid = $false
+        }
+        if (($infoForm.Controls["$($text_ref[1])"].Text -notmatch $rx_ipv4) -and $server_ip) {
+            Write-Warning "aHMI Server IP Address is not valid or contains invalid characters. Correctly formatted example:   192.168.1.50"; $input_valid = $false
+        }
+        if (($infoForm.Controls["$($text_ref[2])"].Text -notmatch $rx_ipv4) -and $device_ip) {
+            Write-Warning "Device IP Address is not valid or contains invalid characters. Correctly formatted example:   192.168.1.50"; $input_valid = $false
+        }
+        if (($infoForm.Controls["$($text_ref[3])"].Text -notmatch $rx_host) -and $hostname) {
+            Write-Warning "Device Hostname is not valid or contains invalid characters. Please ensure the hostname is between 1 and 15 characters, only contains letters and/or numbers, and that the first character is a letter."; $input_valid = $false
+        }
+    } until ($input_valid -or ($infoForm_result -ne [System.Windows.Forms.DialogResult]::OK))
+    
     if ($infoForm_result -eq [System.Windows.Forms.DialogResult]::OK) {
         if (($null -ne $infoForm.Controls["$($text_ref[0])"].Text) -and $twincat) { $info_prompt.twincat.output = $infoForm.Controls["$($text_ref[0])"].Text }
         else { $info_prompt.twincat.output = $info_prompt.twincat.default }
+        if ($twincat) { Write-Host $($info_prompt.twincat.label) $($info_prompt.twincat.output) }
+
         if (($null -ne $infoForm.Controls["$($text_ref[1])"].Text) -and $server_ip) { $info_prompt.ahmi_server_ip.output = $infoForm.Controls["$($text_ref[1])"].Text }
         else { $info_prompt.ahmi_server_ip.output = $info_prompt.ahmi_server_ip.default }
+        if ($server_ip) { Write-Host $($info_prompt.ahmi_server_ip.label) $($info_prompt.ahmi_server_ip.output) }
+
         if (($null -ne $infoForm.Controls["$($text_ref[2])"].Text) -and $device_ip) { $info_prompt.device_ip.output = $infoForm.Controls["$($text_ref[2])"].Text }
         else { $info_prompt.device_ip.output = $info_prompt.device_ip.default }
+        if ($device_ip) { Write-Host $($info_prompt.device_ip.label) $($info_prompt.device_ip.output) }
+        
         if (($null -ne $infoForm.Controls["$($text_ref[3])"].Text) -and $hostname) { $info_prompt.device_hostname.output = $infoForm.Controls["$($text_ref[3])"].Text }
         else { $info_prompt.device_hostname.output = $info_prompt.device_hostname.default }
-        Write-Host "$($info_prompt.twincat.output) - $($info_prompt.ahmi_server_ip.output) - $($info_prompt.device_ip.output) - $($info_prompt.device_hostname.output)"
+        if ($hostname) { Write-Host $($info_prompt.device_hostname.label) $($info_prompt.device_hostname.output) }
     }
     else { Exit }
 }
-
-<#DEBUGGING
-$prompt_labels = @("TwinCAT Version (Required):", "aHMI Server IP (Required):", "Device IP Address (Optional):", "Device Hostname (Optional):")
-$text_ref = $prompt_labels | ForEach-Object { ($_ -replace "\s*\(.*\):", "") -replace "\s+", "_" }
-$twincat_version = "4024"           # should match version of twincat you want to install.
-$server_ip_address = $loopback_ip   # default ahmi server ip address.
-$device_ip_address = $current_ip    # default device ip address.
-$current_hostname = $env:COMPUTERNAME       # default device name.
-DEBUGGING#>
-
 #endregion | functions
+
+
+
+<# BEGIN PROGRAM EXECUTION #>
+
 
 
 # check if admin. if not, restart as admin.
@@ -319,7 +359,7 @@ restart-as-admin
 [Console]::Title = "aHMI Automated Setup (Administrator)"
 Clear-Host
 
-# create a form for a popup
+#region - create popup to get installation method
 $installMethodForm = New-Object System.Windows.Forms.Form
 $installMethodForm.Text = "Select an installation method:"
 $installMethodForm.Size = New-Object System.Drawing.Size(550,200)
@@ -327,6 +367,13 @@ $installMethodForm.StartPosition = "CenterScreen"
 $installMethodForm.FormBorderStyle = [System.Windows.Forms.FormBorderStyle]::FixedDialog
 $installMethodForm.MaximizeBox = $false
 $installMethodForm.MinimizeBox = $false
+
+
+$exit_form = New-Object System.Windows.Forms.Button
+$exit_form.Size = New-Object System.Drawing.Size(0,0)
+$exit_form.DialogResult = [System.Windows.Forms.DialogResult]::Cancel
+$installMethodForm.Controls.Add($exit_form)
+$installMethodForm.CancelButton = $exit_form
 
 # installation options
 $options = @("","aHMI for Development","aHMI for Viewing","Update aHMI","aHMI Server on Machine PLC","aHMI Server on Dedicated HMI","aHMI Client")
@@ -344,8 +391,8 @@ for ($i = 1; $i -lt $options.Count; $i++) {
     $btn.Location = New-Object System.Drawing.Point($xPos,$yPos)
     $btn.Name = $btn_ref[$i]
 
-    # tie number to confirmation dialog to yes button (pain)
-    $handler = [scriptblock]::Create(@"
+    # set up event handler to trigger message box on button click
+    $click_handler = [scriptblock]::Create(@"
         `$result = [System.Windows.Forms.MessageBox]::Show(
             'You have selected $($options[$i]), is this correct?',
             'Selection Confirmation',
@@ -358,7 +405,7 @@ for ($i = 1; $i -lt $options.Count; $i++) {
         }
 "@)
 
-    $btn.Add_Click($handler)
+    $btn.Add_Click($click_handler)
     $installMethodForm.Controls.Add($btn)
 
     # make two neat rows of buttons
@@ -375,59 +422,65 @@ $backend_installed = test-installed $apps.ahmi.backend.installed_name $apps.ahmi
 $frontend_installed = test-installed $apps.ahmi.frontend.installed_name $apps.ahmi.frontend.installed_version
 
 # disable update button if ahmi frontend or backend is not installed
-if (-not ([bool]$backend_installed -or [bool]$frontend_installed)) {
+if (($null -eq $backend_installed) -or ($null -eq $frontend_installed)) {
     $installMethodForm.Controls["$($btn_ref[3])"].Enabled = $false    # update ahmi button
+} else {
+    $apps.ahmi.backend.installed_version = $backend_installed.DisplayVersion
+    $apps.ahmi.frontend.installed_version = $backend_installed.DisplayVersion
 }
 
 $installMethodForm.ShowDialog() | Out-Null
-
-get-info -twincat -device_ip -server_ip -hostname
+if ($null -eq $selection) { Exit }  # if selection is null something went wrong or the user closed without clicking a button
+#endregion - create popup to get installation method
 
 # installing additional stuff depending on the user selection
 switch ($selection) {
-    1 { [Console]::Title = "aHMI Automated Setup - $($options[1]) (Administrator)"
-
+    1 { [Console]::Title = "aHMI Automated Setup - $($options[1]) (Administrator)"      # development
+        get-info -twincat -server_ip
         install-default
         install-application $apps.optional.applicationdesigner
         install-application $apps.optional.librarybrowser
-        install-application $apps.optional.twincat -unreasonableTimeout
-        add-file-content  "$server_ip_address    $ahmi_hostname" $hosts_file
+        install-application $apps.optional.twincat -noTimeout
+        add-file-content  "$($info_prompt.ahmi_server_ip.result)    $ahmi_hostname" $hosts_file
     }
 
-    2 { [Console]::Title = "aHMI Automated Setup - $($options[2]) (Administrator)"
+    2 { [Console]::Title = "aHMI Automated Setup - $($options[2]) (Administrator)"      # viewing
         install-default
-        add-file-content  "$server_ip_address    $ahmi_hostname" $hosts_file
+        add-file-content  "$($info_prompt.ahmi_server_ip.result)    $ahmi_hostname" $hosts_file
     }
 
-    3 { [Console]::Title = "aHMI Automated Setup - $($options[3]) (Administrator)"
-        install-application $apps.ahmi.backend $true
-        install-application $apps.ahmi.frontend $true
+    3 { [Console]::Title = "aHMI Automated Setup - $($options[3]) (Administrator)"      # update
+        install-application $apps.ahmi.backend -skip_install_check
+        install-application $apps.ahmi.frontend -skip_install_check
     }
 
-    4 { [Console]::Title = "aHMI Automated Setup - $($options[4]) (Administrator)"
+    4 { [Console]::Title = "aHMI Automated Setup - $($options[4]) (Administrator)"      # server on plc
+        get-info -device_ip
         install-default
         install-application $apps.optional.applicationdesigner
         install-application $apps.optional.librarybrowser
         install-application $apps.optional.notepadpp
         install-application $apps.optional.ultravnc
-        add-file-content  "$server_ip_address    $ahmi_hostname" $hosts_file
+        add-file-content  "$($info_prompt.ahmi_server_ip.result)    $ahmi_hostname" $hosts_file
     }
 
-    5 { [Console]::Title = "aHMI Automated Setup - $($options[5]) (Administrator)"
+    5 { [Console]::Title = "aHMI Automated Setup - $($options[5]) (Administrator)"      # server on hmi
+        get-info -twincat -device_ip -hostname
         install-default
         install-application $apps.optional.applicationdesigner
         install-application $apps.optional.notepadpp
         install-application $apps.optional.ultravnc
-        install-application $apps.optional.twincat -unreasonableTimeout
-        add-file-content  "$server_ip_address    $ahmi_hostname" $hosts_file
+        install-application $apps.optional.twincat -noTimeout
+        add-file-content  "$($info_prompt.ahmi_server_ip.result)    $ahmi_hostname" $hosts_file
     }
 
-    6 { [Console]::Title = "aHMI Automated Setup - $($options[6]) (Administrator)"
+    6 { [Console]::Title = "aHMI Automated Setup - $($options[6]) (Administrator)"      # client
+        get-info -twincat -device_ip -server_ip -hostname
         install-default
         install-application $apps.optional.notepadpp
         install-application $apps.optional.ultravnc
-        install-application $apps.optional.twincat -unreasonableTimeout
-        add-file-content  "$server_ip_address    $ahmi_hostname" $hosts_file
+        install-application $apps.optional.twincat -noTimeout
+        add-file-content  "$($info_prompt.ahmi_server_ip.result)    $ahmi_hostname" $hosts_file
     }
 
     default { 
@@ -443,5 +496,5 @@ switch ($selection) {
 }
 
 Write-Host "End"
-pause
+Pause
 exit
