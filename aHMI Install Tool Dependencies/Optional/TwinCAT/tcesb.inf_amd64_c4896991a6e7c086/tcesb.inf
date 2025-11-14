@@ -1,0 +1,91 @@
+; Installation file for Beckhoff TwinCAT ESB device
+; Copyright (c) 2017 Beckhoff Automation GmbH & Co. KG 
+; All rights reserved.
+
+[Version]
+Signature="$WINDOWS NT$"
+Class=TwinCAT_USB
+ClassGuid={ff646f84-8def-11d2-9449-00105a075f6b}
+Provider=%PROVIDER%
+DriverVer=03/04/2024,4.1.0.0
+CatalogFile=TcEsb.cat
+PnpLockDown=1
+
+; ================= Class section =====================
+
+[ClassInstall32]
+Addreg=TcEsbClassReg
+
+[TcEsbClassReg]
+HKR,,,0,%DeviceClassName%
+HKR,,Icon,,"-20"
+
+; ================= Device section =====================
+
+[Manufacturer]
+%MfgName%=Beckhoff,NTAMD64
+
+; For XP and later
+[Beckhoff.NTAMD64]
+%CX2100Desc%=TcEsb.Dev, USB\VID_0978&PID_2100
+%C9900L100Desc%=TcEsb.Dev, USB\VID_0978&PID_9900
+
+[TcEsb.Dev.NT]
+CopyFiles=TcEsb.Files.Ext
+
+[TcEsb.Dev.NT.Services]
+AddService = TcEsb, %SPSVCINST_ASSOCSERVICE%, TcEsb.AddService
+
+[TcEsb.AddService]
+DisplayName    = %TcEsb.SvcDesc%
+ServiceType    = 1                  ; SERVICE_KERNEL_DRIVER
+StartType      = 3                  ; SERVICE_DEMAND_START
+ErrorControl   = 1                  ; SERVICE_ERROR_NORMAL
+ServiceBinary  = %10%\System32\Drivers\TcEsb.sys
+AddReg         = TcEsb.AddReg
+LoadOrderGroup = Base
+
+[TcEsb.AddReg]
+
+[TcEsb.Files.Ext]
+TcEsb.sys
+
+[SourceDisksNames]
+1=%Disk_Description%,,,
+
+[SourceDisksFiles]
+TcEsb.sys = 1
+WdfCoInstaller01009.dll=1 ; make sure the number matches with SourceDisksNames
+
+[DestinationDirs]
+DefaultDestDir = 12
+CoInstaller_CopyFiles = 11
+
+[TcEsb.Dev.NT.CoInstallers]
+AddReg=CoInstaller_AddReg
+CopyFiles=CoInstaller_CopyFiles
+
+[CoInstaller_CopyFiles]
+WdfCoInstaller01009.dll
+
+[CoInstaller_AddReg]
+HKR,,CoInstallers32,0x00010000, "WdfCoInstaller01009.dll,WdfCoInstaller"
+
+[TcEsb.Dev.NT.Wdf]
+KmdfService = TcEsb, TcEsb_wdfsect
+[TcEsb_wdfsect]
+KmdfLibraryVersion = 1.9
+
+;------------------------------------------------------------------------------
+;  String Definitions
+;------------------------------------------------------------------------------
+[Strings]
+PROVIDER="Beckhoff Automation"
+MFGNAME="Beckhoff Automation"
+DeviceClassName="TwinCAT USB Devices"
+Disk_Description="TwinCAT Installation Disk"
+CX2100Desc="Beckhoff USB Power Supply CX2100"
+C9900L100Desc="Beckhoff USB License Key C9900-L100"
+TcEsb.SvcDesc="TwinCAT ESB Driver"
+ClassName= "TcUsb Device"
+SPSVCINST_ASSOCSERVICE=0x00000002

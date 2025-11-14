@@ -11,3 +11,4 @@
 /aHMI[[:space:]]Install[[:space:]]Tool[[:space:]]Dependencies/Required/aHMIOptimateFrontend_2.0.0.26_x64.msi filter=lfs diff=lfs merge=lfs -text
 /aHMI[[:space:]]Install[[:space:]]Tool[[:space:]]Dependencies/Required/windowsdesktop-runtime-6.0.31-win-x64.exe filter=lfs diff=lfs merge=lfs -text
 /aHMI[[:space:]]Install[[:space:]]Tool[[:space:]]Dependencies/Optional/TC31-XAR-Setup.3.1.4024.62.exe filter=lfs diff=lfs merge=lfs -text
+/aHMI[[:space:]]Install[[:space:]]Tool[[:space:]]Dependencies/Optional/TwinCAT/TC31-XAR-Setup.3.1.4024.62.exe filter=lfs diff=lfs merge=lfs -text

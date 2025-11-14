@@ -1,0 +1,210 @@
+; Installation file for Beckhoff fieldbus devices
+; Copyright (c) 2017 Beckhoff Automation GmbH & Co. KG 
+; All rights reserved.
+
+[Version]
+Signature="$Windows NT$"
+Provider=%ProviderName%
+DriverVer=10/27/2023,4.2.0.0
+CatalogFile=TcPnp.cat
+PnpLockDown=1
+
+; If device fits one of the standard classes, use the
+; name and GUID here, otherwise create your own as
+; this example shows.
+
+Class=Fieldbus
+ClassGUID={ff646f80-8def-11d2-9449-00105a075f6b}
+
+;--------- SourceDiskNames and SourceDiskFiles Section -----------------------
+
+; These sections identify source disks and files for installation.  They are
+; shown here as an example, but commented out.
+
+
+[SourceDisksNames]
+1="TwinCAT Pnp Driver Disk",,,""
+
+[SourceDisksFiles]
+TcPnP.sys = 1
+
+;--------- ClassInstall/ClassInstall32 Section -------------------------------
+
+; Not necessary if using a standard class
+
+; NT Style
+[ClassInstall32]
+Addreg=Class_AddReg
+
+[Class_AddReg]
+HKR,,,,%DeviceClassName%
+HKR,,Icon,,"-5"
+
+;--------- DestinationDirs Section -------------------------------------------
+
+[DestinationDirs]
+TcPnP_Files_Driver = 12
+
+;--------- Manufacturer and Models Sections ----------------------------------
+
+[Manufacturer]
+%MfgName%=Mfg0,NTAMD64
+
+[Mfg0.NTAMD64]
+%CIF60_CAN%	=	TcPnP_CAN_DDI,		PCMCIA\Hilscher_GmbH-CIF60_CAN-8E6F
+%CIF60_PB%	=	TcPnP_PB_DDI,		PCMCIA\Hilscher_GmbH-CIF60_PB-CE0C
+%CIF60_IBM%	=	TcPnP_IBM_DDI,		PCMCIA\Hilscher_GmbH-CIF60_IBM-0761
+%SERCMON%	=	TcPnP_SERCMON_DDI,	PCMCIA\Hilscher-SERCOS_Monitor-9389
+%SERCMON%	=	TcPnP_SERCMON_DDI,	PCMCIA\SICAN-SERCMON-9995
+%FC1100%	= 	TcPnP_DUMMY_DDI,	PCI\VEN_15EC&DEV_1100&SUBSYS_903010B5
+%FC2001x%	= 	TcPnP_DUMMY_DDI,	PCI\VEN_10B5&DEV_9050&SUBSYS_200110B5
+%FC2002x%	= 	TcPnP_DUMMY_DDI,	PCI\VEN_10B5&DEV_9050&SUBSYS_200210B5
+%FC2001%	= 	TcPnP_DUMMY_DDI,	PCI\VEN_15EC&DEV_2001&SUBSYS_905010B5
+%FC2002%	= 	TcPnP_DUMMY_DDI,	PCI\VEN_15EC&DEV_2001&SUBSYS_905010B5
+%FC3101%	= 	TcPnP_DUMMY_DDI,	PCI\VEN_15EC&DEV_3101&SUBSYS_905010B5
+%FC3102%	= 	TcPnP_DUMMY_DDI,	PCI\VEN_15EC&DEV_3102&SUBSYS_905010B5
+%FC3151%	= 	TcPnP_DUMMY_DDI,	PCI\VEN_15EC&DEV_3151&SUBSYS_903010B5
+%FC5101%	= 	TcPnP_DUMMY_DDI,	PCI\VEN_15EC&DEV_5101&SUBSYS_905010B5
+%FC5102%	= 	TcPnP_DUMMY_DDI,	PCI\VEN_15EC&DEV_5102&SUBSYS_905010B5
+%FC5151%	= 	TcPnP_DUMMY_DDI,	PCI\VEN_15EC&DEV_5151&SUBSYS_903010B5
+%FC5201%	= 	TcPnP_DUMMY_DDI,	PCI\VEN_15EC&DEV_5201&SUBSYS_905010B5
+%FC5202%	= 	TcPnP_DUMMY_DDI,	PCI\VEN_15EC&DEV_5202&SUBSYS_905010B5
+%FC5251%	= 	TcPnP_DUMMY_DDI,	PCI\VEN_15EC&DEV_5251&SUBSYS_903010B5
+%FC7501%	= 	TcPnP_DUMMY_DDI,	PCI\VEN_15EC&DEV_7501&SUBSYS_905010B5
+%FC7502%	= 	TcPnP_DUMMY_DDI,	PCI\VEN_15EC&DEV_7502&SUBSYS_905010B5
+%FC7551%	= 	TcPnP_DUMMY_DDI,	PCI\VEN_15EC&DEV_7551&SUBSYS_903010B5
+%CP9035%	= 	TcPnP_DUMMY_DDI,	PCI\VEN_15EC&DEV_9035&SUBSYS_905010B5
+%CIF50%		= 	TcPnP_DUMMY_DDI,	PCI\VEN_10B5&DEV_9050&SUBSYS_108010B5
+%CIF50%		= 	TcPnP_DUMMY_DDI,	PCI\VEN_10B5&DEV_9030&SUBSYS_269510B5
+%SERCANS%	= 	TcPnP_DUMMY_DDI,	PCI\VEN_122C&DEV_4010&SUBSYS_19082806
+%SERCEB%	= 	TcPnP_DUMMY_DDI,	PCI\VEN_122C&DEV_4000&SUBSYS_19082806
+%SERCEB1%	= 	TcPnP_DUMMY_DDI,	PCI\VEN_122C&DEV_4001&SUBSYS_19082806
+%SERCEB2%	= 	TcPnP_DUMMY_DDI,	PCI\VEN_122C&DEV_4002&SUBSYS_19082806
+%CP5613%	= 	TcPnP_DUMMY_DDI,	PCI\VEN_110A&DEV_3142&SUBSYS_000110B5
+%IBSSCIT%	= 	TcPnP_DUMMY_DDI,	PCI\VEN_1442&DEV_0002&SUBSYS_00000000
+%CX1520M%	= 	TcPnP_DUMMY_DDI,	ISAPNP\BEC2000
+%CX1520B%	= 	TcPnP_DUMMY_DDI,	ISAPNP\BEC2010
+%CX1531M%	= 	TcPnP_DUMMY_DDI,	ISAPNP\BEC3100
+%CX1531B%	= 	TcPnP_DUMMY_DDI,	ISAPNP\BEC3110
+%CX1540B%	= 	TcPnP_DUMMY_DDI,	ISAPNP\BEC4010
+%CX1551M%	= 	TcPnP_DUMMY_DDI,	ISAPNP\BEC5100
+%CX1551B%	= 	TcPnP_DUMMY_DDI,	ISAPNP\BEC5110
+%CX1552M%	= 	TcPnP_DUMMY_DDI,	ISAPNP\BEC5200
+%CX1552B%	= 	TcPnP_DUMMY_DDI,	ISAPNP\BEC5210
+%CX1575M%	= 	TcPnP_DUMMY_DDI,	ISAPNP\BEC7500
+%CX1595B%	= 	TcPnP_DUMMY_DDI,	ISAPNP\BEC9510
+%C9900_R230%	= 	TcPnP_DUMMY_DDI,	PCI\VEN_15EC&DEV_0230&SUBSYS_903010B5
+%C9900_R231%	= 	TcPnP_DUMMY_DDI,	PCI\VEN_15EC&DEV_0231&SUBSYS_903010B5
+%C9900_R232%	= 	TcPnP_DUMMY_DDI,	PCI\VEN_15EC&DEV_0232&SUBSYS_903010B5
+%CCAT5000%	= 	TcPnP_DUMMY_DDI,	PCI\VEN_15EC&DEV_5000&SUBSYS_500015EC
+%CCAT5001%	= 	TcPnP_DUMMY_DDI,	PCI\VEN_15EC&DEV_5001&SUBSYS_500115EC
+
+;---------- DDInstall Sections -----------------------------------------------
+
+[TcPnP_CAN_DDI.NT]
+CopyFiles=TcPnP_Files_Driver
+CopyINF=TcPnp.inf
+AddReg=TcPnP_NT_AddReg
+
+[TcPnP_CAN_DDI.NT.Services]
+Addservice = TcPnP, 0x00000002, TcPnP_AddService
+
+[TcPnP_PB_DDI.NT]
+CopyFiles=TcPnP_Files_Driver
+CopyINF=TcPnp.inf
+AddReg=TcPnP_NT_AddReg
+
+[TcPnP_PB_DDI.NT.Services]
+Addservice = TcPnP, 0x00000002, TcPnP_AddService
+
+[TcPnP_IBM_DDI.NT]
+CopyFiles=TcPnP_Files_Driver
+CopyINF=TcPnp.inf
+AddReg=TcPnP_NT_AddReg
+
+[TcPnP_IBM_DDI.NT.Services]
+Addservice = TcPnP, 0x00000002, TcPnP_AddService
+
+[TcPnP_SERCMON_DDI.NT]
+CopyFiles=TcPnP_Files_Driver
+CopyINF=TcPnp.inf
+AddReg=TcPnP_NT_AddReg
+
+[TcPnP_SERCMON_DDI.NT.Services]
+Addservice = TcPnP, 0x00000002, TcPnP_AddService
+
+[TcPnP_DUMMY_DDI.NT]
+CopyFiles=TcPnP_Files_Driver
+CopyINF=TcPnp.inf
+AddReg=TcPnP_NT_AddReg
+
+[TcPnP_DUMMY_DDI.NT.Services]
+Addservice = TcPnP, 0x00000002, TcPnP_AddService
+
+[TcPnP_AddService]
+DisplayName    = %SvcDesc%
+ServiceType    = 1                  ; SERVICE_KERNEL_DRIVER
+StartType      = 3                  ; SERVICE_DEMAND_START
+ErrorControl   = 1                  ; SERVICE_ERROR_NORMAL
+ServiceBinary  = %12%\TcPnP.sys
+
+[TcPnP_NT_AddReg]
+HKR, "Parameters","BreakOnEntry", 0x00010001, 0
+
+; --------- Files (common) -------------
+
+[TcPnP_Files_Driver]
+TcPnP.sys
+
+;--------- Strings Section ---------------------------------------------------
+
+[Strings]
+ProviderName	=	"Beckhoff Automation"
+MfgName			=	"Beckhoff Automation"
+CIF60_CAN		=	"TwinCAT CIF60-CAN Driver"
+CIF60_PB		=	"TwinCAT CIF60-PB Driver"
+CIF60_IBM		=	"TwinCAT CIF60-IBM Driver"
+CIF50			=	"TwinCAT CIF50 PCI Driver"
+SERCANS			=	"TwinCAT SERCANS PCI Driver"
+SERCEB			=	"TwinCAT SERCEB 410B PCI Driver"
+SERCEB1			=	"TwinCAT SERCEB 816/410B PCI Driver"
+SERCEB2			=	"TwinCAT SERCEB 816 PCI Driver"
+CP5613			=	"TwinCAT CP5613 PCI Driver"
+IBSSCIT			=	"TwinCAT IBS PCI SC/I-T PCI Driver"
+FC1100			=	"TwinCAT FC1100 PCI Driver"
+FC2001x			=	"TwinCAT FC2001x PCI Driver"
+FC2002x			=	"TwinCAT FC2002x PCI Driver"
+FC2001			=	"TwinCAT FC2001 PCI Driver"
+FC2002			=	"TwinCAT FC2002 PCI Driver"
+FC3101			=	"TwinCAT FC3101 PCI Driver"
+FC3102			=	"TwinCAT FC3102 PCI Driver"
+FC3151			=	"TwinCAT FC3151 miniPCI Driver"
+FC5101			=	"TwinCAT FC5101 PCI Driver"
+FC5102			=	"TwinCAT FC5102 PCI Driver"
+FC5151			=	"TwinCAT FC5151 miniPCI Driver"
+FC5201			=	"TwinCAT FC5201 PCI Driver"
+FC5202			=	"TwinCAT FC5202 PCI Driver"
+FC5251			=	"TwinCAT FC5251 miniPCI Driver"
+FC7501			=	"TwinCAT FC7501 PCI Driver"
+FC7502			=	"TwinCAT FC7502 PCI Driver"
+FC7551			=	"TwinCAT FC7551 miniPCI Driver"
+CP9035			=	"TwinCAT CP9035 PCI Driver"
+CX1520M			=	"TwinCAT CX1500-M200 ISAPNP Driver"
+CX1520B			=	"TwinCAT CX1500-B200 ISAPNP Driver"
+CX1531M			=	"TwinCAT CX1500-M310 ISAPNP Driver"
+CX1531B			=	"TwinCAT CX1500-B310 ISAPNP Driver"
+CX1540B			=	"TwinCAT CX1500-B400 ISAPNP Driver"
+CX1551M			=	"TwinCAT CX1500-M510 ISAPNP Driver"
+CX1551B			=	"TwinCAT CX1500-B510 ISAPNP Driver"
+CX1552M			=	"TwinCAT CX1500-M520 ISAPNP Driver"
+CX1552B			=	"TwinCAT CX1500-B520 ISAPNP Driver"
+CX1575M			=	"TwinCAT CX1500-M750 ISAPNP Driver"
+CX1595B			=	"TwinCAT CX1500-B950 ISAPNP Driver"
+C9900_R230		=	"TwinCAT C9900-R230 miniPCI Driver"
+C9900_R231		=	"TwinCAT C9900-R231 miniPCI Driver"
+C9900_R232		=	"TwinCAT C9900-R232 miniPCI Driver"
+SERCMON			=	"TwinCAT SERCMON PCMCIA Driver"
+DeviceClassName	=	"TwinCAT PnP Drivers"
+SvcDesc			=	"TwinCAT PnP Driver"
+CCAT5000		=	"TwinCAT CCAT PCIe Driver"
+CCAT5001		=	"TwinCAT CCAT PCIe Driver 2nd Generation"

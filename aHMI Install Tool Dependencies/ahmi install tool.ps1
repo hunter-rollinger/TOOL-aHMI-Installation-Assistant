@@ -1,27 +1,56 @@
-#region | variable declarations and type additions
-# add external types
+# set window colors
+[Console]::BackgroundColor = 'Black'
+[Console]::ForegroundColor = 'White'
+Clear-Host
+
+#start script timer
+$script_start_time = [DateTime]::Now
+Write-Host "Script starting execution at $script_start_time"
+
+# add modules
 Add-Type -AssemblyName System.Drawing
 Add-Type -AssemblyName System.Windows.Forms
-$loopback_ip = (Get-NetIPAddress -AddressFamily IPv4 | Where-Object { $_.InterfaceAlias -like "*Loopback*" }).IPAddress
-$current_ip = (Get-NetIPAddress -AddressFamily IPv4 | Where-Object {$_.InterfaceAlias -notlike "*Loopback" -and $_.IPAddress -notlike "169.*" -and $_.IPAddress -notlike "0.*"} | Select-Object -First 1).IPAddress
 
-# default user prompted values
-$twincat_version = "4024"               # should match version of twincat you want to install.
-$server_ip_address = $loopback_ip       # default ahmi server ip address.
-$device_ip_address = $current_ip        # default device ip address.
-$current_hostname = $env:COMPUTERNAME   # default device name.
+#region check if app is already running
+$app_status = Get-Process | Where-Object {$_.MainWindowTitle -like "*aHMI Automated Setup*"} | Format-Table -Property MainWindowTitle,ProcessName,Id
+if ($null -ne $app_status) {
+    $global:balloon = New-Object System.Windows.Forms.NotifyIcon
+    $path = (Get-Process -id $pid).Path
+    $balloon.Icon = [System.Drawing.Icon]::ExtractAssociatedIcon($path) 
+    $balloon.BalloonTipIcon = [System.Windows.Forms.ToolTipIcon]::Warning 
+    $balloon.BalloonTipText = 'Another instance of the program is already running.'
+    $balloon.BalloonTipTitle = 'aHMI Automated Setup' 
+    $balloon.Visible = $true 
+    $balloon.ShowBalloonTip(10000)
+    Exit
+}
+#endregion check if app is already running
+
+# set window title
+[Console]::Title = "aHMI Automated Setup"
+
+#region | variable declarations and type additions
 
 # probably should leave these variables alone
+$loopback_ip = (Get-NetIPAddress -AddressFamily IPv4 | Where-Object { $_.InterfaceAlias -like "*Loopback*" }).IPAddress
+$current_ip = (Get-NetIPAddress -AddressFamily IPv4 | Where-Object {$_.InterfaceAlias -notlike "*Loopback" -and $_.IPAddress -notlike "169.*" -and $_.IPAddress -notlike "0.*"} | Select-Object -First 1).IPAddress
+$ahmi_hostname = "hmi.gd.local"     # default ahmi hostname
+$ahmiv2_dependencies_version = "6.0.31"     # version of .net, asp.net, windowsdesktopruntime
+$selection = $null
+$script_path = Split-Path -Parent $PSCommandPath    # get just the path without the application
+$hosts_file = "C:\Windows\System32\drivers\etc\hosts"
+$current_hostname = $env:COMPUTERNAME   # default device name.
+$server_ip_address = $loopback_ip       # default ahmi server ip address.
 $app_install_timeout = [PSCustomObject]@{
     default = 3
     extended = 10
-    notimeout = 90
+    notimeout = 60
 }
-$ahmi_hostname = "hmi.gd.local"
-$ahmiv2_dependencies_version = "6.0.31"     # version of .net, asp.net, windowsdesktopruntime
-$selection = $null
-$script_path = Split-Path -Parent $PSCommandPath
-$hosts_file = "C:\Windows\System32\drivers\etc\hosts"
+
+<# THESE CAN BE CHANGED IF YOU WANT TO #>
+$twincat_version = "4024"               # should match version of twincat you want to install.
+$device_ip_address = $current_ip        # default device ip address.
+<# THESE CAN BE CHANGED IF YOU WANT TO #>
 
 # this custom object controls the info prompt
 $info_prompt = [PSCustomObject]@{
@@ -113,6 +142,8 @@ $apps = [PSCustomObject]@{
             installed_name = 'tc31-xar'
             installed_version = "*$twincat_version*"
             install_args = '/s /clone_wait /v"/qr REBOOT=ReallySuppress ALLUSERS=1"'
+            cert_name = 'BeckhoffAutomationSecurityCertificate'
+            drivers = @('tcesb','tcpnp','tcusb')
         }
         notepadpp = @{
             find_installer = 'npp'
@@ -132,11 +163,15 @@ $apps = [PSCustomObject]@{
 #endregion | variable declarations and type additions
 
 #region | functions
+function exit-application {
+    Pause
+    Exit
+}
 function restart-as-admin { param([switch]$force)
     if ($force -or -not ([Security.Principal.WindowsPrincipal] [Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole] "Administrator")) {
         $path = $PSCommandPath
         Start-Process powershell -Verb RunAs -ArgumentList "-ExecutionPolicy Bypass", "-Command `"[console]::WindowWidth=80; [console]::WindowHeight=30; [console]::BufferWidth=[console]::WindowWidth; powershell -File `'$path`'`""
-        exit
+        Exit
     }
 }
 function test-installed {param($name, $version)
@@ -150,7 +185,20 @@ function test-installed {param($name, $version)
     Select-Object DisplayName, DisplayVersion, Publisher, InstallDate
     return $result
 }
-
+function install-tcfiles {
+    Write-Host 'Installing TwinCAT Pre-Requisites.'
+    $cert = Get-ChildItem -Path "$script_path" -Recurse | Where-Object {$_.FullName -like "*$($apps.optional.twincat.cert_name)*"} | Select-Object -ExpandProperty FullName
+    Import-Certificate -FilePath $cert -CertStoreLocation Cert:\LocalMachine\TrustedPublisher | Out-Null
+    if (Get-ChildItem Cert:\LocalMachine\TrustedPublisher | Where-Object {$_.Subject -like "*Beckhoff*"}) { Write-Host 'Certificate Installed Successfully.' }
+    else { Write-Warning 'Certificate Failed to Install. A prompt will eventually appear that you will have to click to complete the TwinCAT Runtime installation.' }
+    foreach ($driver in $apps.optional.twincat.drivers) {
+        $driver_path = Get-ChildItem -Path "$script_path" -Recurse | Where-Object {($_.FullName -like "*$driver*") -and ($_.Extension -match '.inf') -and -not ($_.PSIsContainer)} | Select-Object -ExpandProperty FullName
+        pnputil /add-driver $driver_path /install | Out-Null
+        $install_result = pnputil /enum-drivers | findstr /I $driver
+        if ($install_result -like "*$driver*") { Write-Host "Driver $driver Installed Successfully." }
+        else{ Write-Warning "Driver $driver may have failed to install. A prompt will eventually appear that you will have to click to complete the TwinCAT Runtime installation." }
+    }
+}
 function install-application {param ($pgm_to_install, [switch]$skip_install_check, [switch]$noTimeout, [switch]$extendedtimeout)
     $stopwatch = [System.Diagnostics.Stopwatch]::StartNew() 
     $pgm = $null
@@ -201,14 +249,12 @@ function install-application {param ($pgm_to_install, [switch]$skip_install_chec
     }
     $stopwatch.stop()
 }
-
 function set-firewall-rule {
     if (-not (Get-NetFirewallRule -DisplayName "aHMIv2 Backend" -ErrorAction SilentlyContinue)) {
         New-NetFirewallRule -DisplayName "aHMIv2 Backend" -Direction Inbound -Action Allow -Protocol TCP -LocalPort 8060 -Profile Private,Public | Out-Null
         Write-Host "Created Firewall Rule for aHMIv2 Backend."
     }
 }
-
 function install-default {
     install-application $apps.dependencies.dotnet_runtime -extendedtimeout
     install-application $apps.dependencies.aspnet_core
@@ -221,7 +267,6 @@ function install-default {
 
     set-firewall-rule
 }
-
 function add-file-content { param($new_info, $file)
     $contents = Get-Content $file
     if (-not ($contents -match $new_info)) {
@@ -229,7 +274,6 @@ function add-file-content { param($new_info, $file)
         Write-Host "Configured Windows Hosts File"
     }
 }
-
 function get-info { param([switch]$twincat, [switch]$server_ip, [switch] $device_ip, [switch]$hostname)
     if (($twincat -eq $false) -and ($server_ip -eq $false) -and ($device_ip -eq $false) -and ($hostname -eq $false)) { return $null }
     $prompt_array = @($info_prompt.twincat.default, $info_prompt.ahmi_server_ip.default, $info_prompt.device_ip.default, $info_prompt.device_hostname.default)
@@ -238,7 +282,7 @@ function get-info { param([switch]$twincat, [switch]$server_ip, [switch] $device
 
     $text_enabled = @($twincat, $server_ip, $device_ip, $hostname)
     $infoForm = New-Object System.Windows.Forms.Form
-    $infoForm.Text = "Please verify the information shown:"
+    $infoForm.Text = "aHMI Automated Setup - Please verify the information shown:"
     $infoForm.Size = New-Object System.Drawing.Size(480,320)
     $infoForm.StartPosition = "CenterScreen"
     $infoForm.FormBorderStyle = [System.Windows.Forms.FormBorderStyle]::FixedDialog
@@ -340,7 +384,20 @@ function get-info { param([switch]$twincat, [switch]$server_ip, [switch] $device
         else { $info_prompt.device_hostname.output = $info_prompt.device_hostname.default }
         if ($hostname) { Write-Host $($info_prompt.device_hostname.label) $($info_prompt.device_hostname.output) }
     }
-    else { Exit }
+    else { exit-application }
+}
+function regedit { param ( $path, $name, $value, [ValidateSet('String','ExpandString','Binary','DWord','MultiString','Qword')] [string]$type = 'Unknown', $description, [switch]$verbose)
+    if (-not (Test-Path -Path $path)) {
+        New-Item -Path $path -Force | Out-Null
+        if ($verbose) {Write-Host "Registry folder created at $path"}
+    }
+    if ($null -eq (Get-ItemProperty -Path $path -Name $name -ErrorAction SilentlyContinue)) {
+        New-ItemProperty -Path $path -Name $name -PropertyType $type -Value $value -Force | Out-Null
+        if ($verbose) {Write-Host "Registry entry $name created at $path"}
+    }
+    $oldValue = (Get-ItemProperty -Path $path -Name $name).$name
+    Set-ItemProperty -Path $path -Name $name -Value $value -Force | Out-Null
+    if ($verbose) {Write-Host "Registry entry $name located at $path changed from $oldValue to $value"}
 }
 #endregion | functions
 
@@ -353,15 +410,12 @@ function get-info { param([switch]$twincat, [switch]$server_ip, [switch] $device
 # check if admin. if not, restart as admin.
 restart-as-admin
 
-# configure powershell window
-[Console]::BackgroundColor = 'Black'
-[Console]::ForegroundColor = 'White'
+# set window to administrator
 [Console]::Title = "aHMI Automated Setup (Administrator)"
-Clear-Host
 
 #region - create popup to get installation method
 $installMethodForm = New-Object System.Windows.Forms.Form
-$installMethodForm.Text = "Select an installation method:"
+$installMethodForm.Text = "aHMI Automated Setup - Select an installation method:"
 $installMethodForm.Size = New-Object System.Drawing.Size(550,200)
 $installMethodForm.StartPosition = "CenterScreen"
 $installMethodForm.FormBorderStyle = [System.Windows.Forms.FormBorderStyle]::FixedDialog
@@ -430,23 +484,24 @@ if (($null -eq $backend_installed) -or ($null -eq $frontend_installed)) {
 }
 
 $installMethodForm.ShowDialog() | Out-Null
-if ($null -eq $selection) { Exit }  # if selection is null something went wrong or the user closed without clicking a button
+if ($null -eq $selection) { exit-application }  # if selection is null something went wrong or the user closed without clicking a button
 #endregion - create popup to get installation method
 
 # installing additional stuff depending on the user selection
 switch ($selection) {
     1 { [Console]::Title = "aHMI Automated Setup - $($options[1]) (Administrator)"      # development
-        get-info -twincat -server_ip
-        install-default
-        install-application $apps.optional.applicationdesigner
-        install-application $apps.optional.librarybrowser
-        install-application $apps.optional.twincat -noTimeout
-        add-file-content  "$($info_prompt.ahmi_server_ip.result)    $ahmi_hostname" $hosts_file
+        #get-info -twincat -server_ip
+        #install-tcfiles
+        #install-default
+        #add-file-content "$($info_prompt.ahmi_server_ip.result)    $ahmi_hostname" $hosts_file
+        #install-application $apps.optional.applicationdesigner
+        #install-application $apps.optional.librarybrowser
+        #install-application $apps.optional.twincat -noTimeout
     }
 
     2 { [Console]::Title = "aHMI Automated Setup - $($options[2]) (Administrator)"      # viewing
         install-default
-        add-file-content  "$($info_prompt.ahmi_server_ip.result)    $ahmi_hostname" $hosts_file
+        add-file-content "$($info_prompt.ahmi_server_ip.result)    $ahmi_hostname" $hosts_file
     }
 
     3 { [Console]::Title = "aHMI Automated Setup - $($options[3]) (Administrator)"      # update
@@ -457,44 +512,60 @@ switch ($selection) {
     4 { [Console]::Title = "aHMI Automated Setup - $($options[4]) (Administrator)"      # server on plc
         get-info -device_ip
         install-default
+        add-file-content "$($info_prompt.ahmi_server_ip.result)    $ahmi_hostname" $hosts_file
         install-application $apps.optional.applicationdesigner
         install-application $apps.optional.librarybrowser
         install-application $apps.optional.notepadpp
         install-application $apps.optional.ultravnc
-        add-file-content  "$($info_prompt.ahmi_server_ip.result)    $ahmi_hostname" $hosts_file
     }
 
     5 { [Console]::Title = "aHMI Automated Setup - $($options[5]) (Administrator)"      # server on hmi
         get-info -twincat -device_ip -hostname
+        install-tcfiles
         install-default
+        add-file-content "$($info_prompt.ahmi_server_ip.result)    $ahmi_hostname" $hosts_file
         install-application $apps.optional.applicationdesigner
         install-application $apps.optional.notepadpp
         install-application $apps.optional.ultravnc
         install-application $apps.optional.twincat -noTimeout
-        add-file-content  "$($info_prompt.ahmi_server_ip.result)    $ahmi_hostname" $hosts_file
     }
 
     6 { [Console]::Title = "aHMI Automated Setup - $($options[6]) (Administrator)"      # client
         get-info -twincat -device_ip -server_ip -hostname
+        install-tcfiles
         install-default
+        add-file-content "$($info_prompt.ahmi_server_ip.result)    $ahmi_hostname" $hosts_file
         install-application $apps.optional.notepadpp
         install-application $apps.optional.ultravnc
         install-application $apps.optional.twincat -noTimeout
-        add-file-content  "$($info_prompt.ahmi_server_ip.result)    $ahmi_hostname" $hosts_file
     }
 
     default { 
         $popup = New-Object -ComObject WScript.Shell
         $result = $popup.popup("Ignoring will result in only required items being installed.",0,"Selection Result Invalid",2+48)
         switch ($result) {
-            3 { exit }              # abort
-            4 { restart-as-admin -force }  # retry
-            5 { install-default }   # ignore
-            default { exit }        # failsafe
+            3 { exit-application }              # abort
+            4 { restart-as-admin -force }       # retry
+            5 { install-default }               # ignore
+            default { exit-application }        # failsafe
         }
      }
 }
 
-Write-Host "End"
+$script_end_time = [DateTime]::Now
+$calculated_time = $script_end_time - $script_start_time
+$hrs = $calculated_time.Hours
+$mins = $calculated_time.Minutes
+$secs = $calculated_time.Seconds
+$script_time = ""
+
+if ($hrs -eq 1) { $script_time += "$hrs Hour " }
+elseif ($hrs -gt 1) { $script_time += "$hrs Hours " }
+if ($mins -eq 1) { $script_time += "$mins Minute " }
+elseif ($mins -gt 1) { $script_time += "$mins Minutes " }
+if ($secs -eq 1) { $script_time += "$secs Second" }
+elseif ($secs -gt 1) { $script_time += "$secs Seconds" }
+
+Write-Host "Installation Assistant Finished at $script_end_time taking $script_time to execute."
 Pause
-exit
+exit-application

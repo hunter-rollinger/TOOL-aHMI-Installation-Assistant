@@ -1,0 +1,102 @@
+; Installation file for Beckhoff TwinCAT USB device
+; Copyright (c) 2017 Beckhoff Automation GmbH & Co. KG  
+; All rights reserved.
+
+[Version]
+Signature="$WINDOWS NT$"
+Class=TwinCAT_USB
+ClassGuid={ff646f84-8def-11d2-9449-00105a075f6b}
+Provider=%PROVIDER%
+DriverVer=08/22/2024,4.2.0.0
+CatalogFile=TcUsb.cat
+PnpLockDown=1
+
+
+; ================= Class section =====================
+
+[ClassInstall32]
+Addreg=TcUsbClassReg
+
+[TcUsbClassReg]
+HKR,,,0,%DeviceClassName%
+HKR,,Icon,,"-20"
+
+; ================= Device section =====================
+
+[Manufacturer]
+%MfgName%=Beckhoff,NTAMD64
+
+[Beckhoff.NTAMD64]
+%CP2xxx_3xxxDesc%=TcUsb.Dev, USB\VID_0978&PID_2800&MI_00
+%CP2xxx_3xxxDesc%=TcUsb.Dev, USB\VID_0978&PID_2801
+%CP7800Desc%=TcUsb.Dev, USB\VID_0978&PID_7800
+%CP6800Desc%=TcUsb.Dev, USB\VID_0978&PID_6800
+%BK9500Desc%=TcUsb.Dev, USB\VID_0978&PID_9500
+%BK9510Desc%=TcUsb.Dev, USB\VID_0978&PID_9510
+%BK9520Desc%=TcUsb.Dev, USB\VID_0978&PID_9520
+
+[TcUsb.Dev.NT]
+CopyFiles=TcUsb.Files.Ext
+
+[TcUsb.Dev.NT.Services]
+AddService = TcUsb, %SPSVCINST_ASSOCSERVICE%, TcUsb.AddService
+
+[TcUsb.AddService]
+DisplayName    = %TcUsb.SvcDesc%
+ServiceType    = 1                  ; SERVICE_KERNEL_DRIVER
+StartType      = 3                  ; SERVICE_DEMAND_START
+ErrorControl   = 1                  ; SERVICE_ERROR_NORMAL
+ServiceBinary  = %10%\System32\Drivers\TcUsb.sys
+AddReg         = TcUsb.AddReg
+LoadOrderGroup = Base
+
+[TcUsb.AddReg]
+HKR,,UpdateImageWithBulkInvokeId,0x00010003,0x00000000 ; FLG_ADDREG_NOCLOBBER | FLG_ADDREG_TYPE_DWORD
+HKR,,IgnoreBulkAdsRequestResult,0x00010003,0x00000000 ; FLG_ADDREG_NOCLOBBER | FLG_ADDREG_TYPE_DWORD
+
+[TcUsb.Files.Ext]
+TcUsb.sys
+
+[SourceDisksNames]
+1=%Disk_Description%,,,
+
+[SourceDisksFiles]
+TcUsb.sys = 1
+WdfCoInstaller01009.dll=1 ; make sure the number matches with SourceDisksNames
+
+[DestinationDirs]
+DefaultDestDir = 12
+CoInstaller_CopyFiles = 11
+
+[TcUsb.Dev.NT.CoInstallers]
+AddReg=CoInstaller_AddReg
+CopyFiles=CoInstaller_CopyFiles
+
+[CoInstaller_CopyFiles]
+WdfCoInstaller01009.dll
+
+[CoInstaller_AddReg]
+HKR,,CoInstallers32,0x00010000, "WdfCoInstaller01009.dll,WdfCoInstaller"
+
+[TcUsb.Dev.NT.Wdf]
+KmdfService = TcUsb, TcUsb_wdfsect
+[TcUsb_wdfsect]
+KmdfLibraryVersion = 1.9
+
+;------------------------------------------------------------------------------
+;  String Definitions
+;------------------------------------------------------------------------------
+[Strings]
+PROVIDER="Beckhoff Automation"
+MFGNAME="Beckhoff Automation"
+DeviceClassName="TwinCAT USB Devices"
+Disk_Description="TwinCAT Installation Disk"
+CP2xxx_3xxxDesc="Beckhoff USB Control Panel CP2xxx/CP3xxx"
+CP7800Desc="Beckhoff USB Control Panel CP7800"
+CP6800Desc="Beckhoff USB Control Panel CP6800"
+BK9500Desc="Beckhoff USB Bus Coupler BK9500"
+BK9510Desc="Beckhoff USB Bus Coupler BK9510"
+BK9520Desc="Beckhoff USB Bus Coupler BK9520"
+TcUsb.SvcDesc="TwinCAT USB Driver"
+ClassName= "TcUsb Device"
+SPSVCINST_ASSOCSERVICE=0x00000002
