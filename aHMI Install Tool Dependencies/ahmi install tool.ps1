@@ -92,6 +92,7 @@ $info_prompt = [PSCustomObject]@{
         output = $null
     }
     ahmi_server_ip = @{
+        fallback = "127.0.0.1"
         default = $server_ip_address
         label = "aHMI Server IP:"
         output = $null
@@ -165,11 +166,13 @@ $apps = [PSCustomObject]@{
         }
         twincat = @{
             find_installer = 'tc31-xar'
-            installed_name = 'tc31-xar'
+            installed_name = 'twincat'
             installed_version = $twincat_version
             install_args = '/s /clone_wait /v"/qr REBOOT=ReallySuppress ALLUSERS=1"'
             cert_name = 'BeckhoffAutomationSecurityCertificate'
             drivers = @('tcesb','tcpnp','tcusb')
+            ecat_filename = "ectopology"
+            ecat_destination = "C:\TwinCAT\Io\EcTopology.dll"
         }
         notepadpp = @{
             find_installer = 'npp'
@@ -211,20 +214,6 @@ function test-installed {param($name, $version)
     Select-Object DisplayName, DisplayVersion, Publisher, InstallDate
     Write-Debug "Function test-installed returned with: `n$($result.DisplayName)   $($result.DisplayVersion)   $($result.Publisher)   $($result.InstallDate)"
     return $result
-}
-function install-tcfiles {
-    Write-Host 'Installing TwinCAT Pre-Requisites.'
-    $cert = Get-ChildItem -Path "$script_path" -Recurse | Where-Object {$_.FullName -like "*$($apps.optional.twincat.cert_name)*"} | Select-Object -ExpandProperty FullName
-    Write-Verbose "$(Import-Certificate -FilePath $cert -CertStoreLocation Cert:\LocalMachine\TrustedPublisher)"
-    if (Get-ChildItem Cert:\LocalMachine\TrustedPublisher | Where-Object {$_.Subject -like "*Beckhoff*"}) { Write-Host 'Certificate Installed Successfully.' }
-    else { Write-Warning 'Certificate Failed to Install. A prompt will eventually appear that you will have to click to complete the TwinCAT Runtime installation.' }
-    foreach ($driver in $apps.optional.twincat.drivers) {
-        $driver_path = Get-ChildItem -Path "$script_path" -Recurse | Where-Object {($_.FullName -like "*$driver*") -and ($_.Extension -match '.inf') -and -not ($_.PSIsContainer)} | Select-Object -ExpandProperty FullName
-        Write-Verbose "$(pnputil /add-driver $driver_path /install)"
-        $install_result = pnputil /enum-drivers | findstr /I $driver
-        if ($install_result -like "*$driver*") { Write-Host "Driver $driver Installed Successfully." }
-        else{ Write-Warning "Driver $driver may have failed to install. A prompt will eventually appear that you will have to click to complete the TwinCAT Runtime installation." }
-    }
 }
 function install-application {param ($pgm_to_install, [switch]$skip_install_check, [switch]$noTimeout, [switch]$extendedtimeout)
     $stopwatch = [System.Diagnostics.Stopwatch]::StartNew()
@@ -277,17 +266,79 @@ function install-application {param ($pgm_to_install, [switch]$skip_install_chec
                 $process.Kill()
             }
         } else {
-            Write-Warning "$pgm_name is already installed. Skipping..."
+            Write-Warning "$pgm_name is already installed."
         }
     }
     $stopwatch.stop()
+}
+function install-twincat {
+    Write-Host 'Installing TwinCAT Pre-Requisites...'
+    if (Get-ChildItem Cert:\LocalMachine\TrustedPublisher | Where-Object {$_.Subject -notlike "*Beckhoff*"}) {
+        $cert = Get-ChildItem -Path "$script_path" -Recurse | Where-Object {$_.FullName -like "*$($apps.optional.twincat.cert_name)*"} | Select-Object -ExpandProperty FullName
+        Write-Verbose "$(Import-Certificate -FilePath $cert -CertStoreLocation Cert:\LocalMachine\TrustedPublisher)"
+        if (Get-ChildItem Cert:\LocalMachine\TrustedPublisher | Where-Object {$_.Subject -like "*Beckhoff*"}) { Write-Host 'Certificate Installed Successfully.' }
+        else { Write-Warning 'Certificate Failed to Install. A prompt will eventually appear that you will have to click to complete the TwinCAT Runtime installation.' }
+    } else { Write-Host "TwinCAT Certificate already installed." }
+    foreach ($driver in $apps.optional.twincat.drivers) {
+        $tc_driver_status = pnputil /enum-drivers | findstr /I $driver
+        if ($tc_driver_status -notlike "*$driver*") {
+            $driver_path = Get-ChildItem -Path "$script_path" -Recurse | Where-Object {($_.FullName -like "*$driver*") -and ($_.Extension -match '.inf') -and -not ($_.PSIsContainer)} | Select-Object -ExpandProperty FullName
+            Write-Verbose "$(pnputil /add-driver $driver_path /install)"
+            $install_result = pnputil /enum-drivers | findstr /I $driver
+            if ($install_result -like "*$driver*") { Write-Host "Driver $driver Installed Successfully." }
+            else{ Write-Warning "Driver $driver may have failed to install. A prompt will eventually appear that you will have to click to complete the TwinCAT Runtime installation." }
+        } else { Write-Host "Driver $driver is already installed." }
+    }
+    Write-Host "Installing TwinCAT..."
+    install-application $apps.optional.twincat -noTimeout
+    Write-Host "Modifying TwinCAT Installation. This will only take a moment."
+    Write-Debug "executing ethercat topology fix."
+    $ethercat_topology_fix = Get-ChildItem -Path "$script_path" -Recurse | Where-Object {$_.FullName -like "*$($apps.optional.twincat.ecat_filename)*"} | Select-Object -ExpandProperty FullName
+    Write-Debug "topology fix path: $ethercat_topology_fix"
+    Write-Debug "unregistering existing ectopology dll"
+    $unreg_existing = Test-Path $apps.optional.twincat.ecat_destination | Out-Null
+    if ($unreg_existing) {
+        $unreg_dll = Start-Process C:\Windows\System32\regsvr32.exe -ArgumentList "/s /u $($apps.optional.twincat.ecat_destination)" -PassThru
+        $unreg_dll.WaitForExit(5000)
+        $exit_code = $unreg_dll.ExitCode
+        Write-Verbose "DLL Unregistration Exit Code: $exit_code"
+        if($exit_code -ne 0) {
+            Write-Debug "function install-twincat: regsvr32 (uninstall dll) exited with error $exit_code"
+        } else { Write-Host "Old EtherCAT Topology DLL Successfully Unregistered" }
+    } else { Write-Verbose "No existing ECTopology DLL Found. Cannot Unregister." }
+    Copy-Item -LiteralPath $ethercat_topology_fix -Destination $apps.optional.twincat.ecat_destination -Force
+    $ectopology_moved = Test-Path $apps.optional.twincat.ecat_destination | Out-Null
+    Write-Debug "ethercat topology moved? $ectopology_moved"
+    if ($ectopology_moved) {
+        $register_dll = Start-Process C:\Windows\System32\regsvr32.exe -ArgumentList "/s $($apps.optional.twincat.ecat_destination)" -PassThru
+        $register_dll.WaitForExit(5000)
+        $exit_code = $register_dll.ExitCode
+        Write-Verbose "DLL Registration Exit Code: $exit_code"
+        if($exit_code -ne 0) {
+            Write-Debug "function install-twincat: regsvr32 (install dll) exited with error $exit_code"
+            Write-Host "New EtherCAT Topology DLL Failed to Register."
+        } else { Write-Host "New EtherCAT Topology DLL Successfully Registered" }
+    } else { Write-Host "EtherCAT Topology file not found in directory: $($apps.optional.twincat.ecat_destination)" }
 }
 function set-firewall-rule {
     if (-not (Get-NetFirewallRule -DisplayName "aHMIv2 Backend" -ErrorAction SilentlyContinue)) {
         Write-Verbose "$(New-NetFirewallRule -DisplayName "aHMIv2 Backend" -Direction Inbound -Action Allow -Protocol TCP -LocalPort 8060 -Profile Private,Public)"
         Write-Host "Created Firewall Rule for aHMIv2 Backend."
-    }
+    } else { Write-Host "Firewall Rule Already Exists." }
 }
+function add-hostname { param($ip_addr, $hostname, $file)
+    Write-Debug "function add-hostname:`n   file to be modified: $file`n   new info to be added: $ip_addr`t$hostname"
+    $contents = Get-Content $file
+    $filter = $contents | Where-Object { (($_ -notmatch "\b$([regex]::Escape($hostname))\b")) -or ($_ -like "*#*")}
+    Write-Debug "function add-hostname file contents filtered:`n$filter"
+    Set-Content -Path $file -Value $filter
+    $contents = Get-Content $file
+    Write-Debug "function add-hostname current file contents:`n$contents"
+    if (($contents.Length -gt 0) -and ($contents[-1].Trim() -ne '')) { Add-Content -Path $file -Value "`n$ip_addr`t$hostname" -NoNewLine }
+    else { Add-Content -Path $file -Value "$ip_addr`t$hostname" -NoNewLine }
+    Write-Host "File $file modified successfully."
+}
+
 function install-default {
     Write-Verbose "Applications to be installed: .NET Runtime, ASP.NET Core, Windows Desktop Runtime, Microsoft Edge Web View, aHMI Backend, aHMI Optimate Frontend, aHMI Service Controller"
     
@@ -299,18 +350,6 @@ function install-default {
     install-application $apps.ahmi.backend
     install-application $apps.ahmi.frontend
     install-application $apps.ahmi.servicecontroller
-
-    set-firewall-rule
-    add-file-content "$($info_prompt.ahmi_server_ip.result)    $ahmi_hostname" $hosts_file
-}
-function add-file-content { param($new_info, $file)
-    Write-Debug "function add-file-content:`n   file to be modified: $file`n   new info to be added: $new_info"
-    $contents = Get-Content $file
-    Write-Debug "function add-file-content current file contents:`n$contents"
-    if (-not ($contents -match $new_info)) {
-        Write-Verbose "$(Add-Content -Path $file -Value $new_info)"
-        Write-Host "Configured Windows Hosts File"
-    }
 }
 function get-info { param([switch]$twincat, [switch]$server_ip, [switch] $device_ip, [switch]$hostname)
     Write-Debug "start of get-info function:`ntwincat:     $twincat`nserver ip:   $server_ip`ndevice ip:   $device_ip`nhostname:    $hostname"
@@ -385,27 +424,37 @@ function get-info { param([switch]$twincat, [switch]$server_ip, [switch] $device
     $infoForm.CancelButton = $cancel_btn
     Write-Debug "Created cancel button on $($infoForm.Text) with name $($cancel_btn.Name)"
 
-    $input_valid = $true
     $rx_byte = '(?:25[0-5]|2[0-4][0-9]|[01]?[0-9][0-9]?)'
     $rx_ipv4 = "^($rx_byte\.){3}$rx_byte$"
     $rx_host = '^[A-Za-z][A-Za-z0-9\-]{1,13}[A-Za-z0-9]$'
-    $rx_tc = '^([\d]{4}|[\d]{4}\.[\d]{2})$'
+    $rx_tcat = '^([\d]{4}|[\d]{4}\.[\d]{2})$'
 
     do {
+        $input_valid = $true
         $infoForm_result = $null
         $infoForm_result = $infoForm.ShowDialog()
-        if (($infoForm.Controls["$($text_ref[0])"].Text -notmatch $rx_tc) -and $server_ip) {
+        Write-Debug "validation status at start of loop: $input_valid"
+        if (($infoForm.Controls["$($text_ref[0])"].Text -notmatch $rx_tcat) -and $twincat) {
             Write-Warning "TwinCAT Version is invalid or contains invalid characters. Correct version example:   4024   -OR-   4024.53"; $input_valid = $false
+            Write-Debug $infoForm.Controls["$($text_ref[0])"].Text
         }
-        if (($infoForm.Controls["$($text_ref[1])"].Text -notmatch $rx_ipv4) -and $server_ip) {
+        Write-Debug "twincat valid result: $input_valid"
+        if ((($infoForm.Controls["$($text_ref[1])"].Text -notmatch $rx_ipv4) -and -not [string]::IsNullOrWhiteSpace($infoForm.Controls["$($text_ref[1])"].Text)) -and $server_ip) {
             Write-Warning "aHMI Server IP Address is not valid or contains invalid characters. Correctly formatted example:   192.168.1.50"; $input_valid = $false
+            Write-Debug $infoForm.Controls["$($text_ref[1])"].Text
         }
-        if (($infoForm.Controls["$($text_ref[2])"].Text -notmatch $rx_ipv4) -and $device_ip) {
+        Write-Debug "server ip valid result: $input_valid"
+        if ((($infoForm.Controls["$($text_ref[2])"].Text -notmatch $rx_ipv4) -and -not [string]::IsNullOrWhiteSpace($infoForm.Controls["$($text_ref[2])"].Text)) -and $device_ip) {
             Write-Warning "Device IP Address is not valid or contains invalid characters. Correctly formatted example:   192.168.1.50"; $input_valid = $false
+            Write-Debug $infoForm.Controls["$($text_ref[2])"].Text
         }
-        if (($infoForm.Controls["$($text_ref[3])"].Text -notmatch $rx_host) -and $hostname) {
+        Write-Debug "device ip input is null or whitespace: $([string]::IsNullOrWhiteSpace($infoForm.Controls["$($text_ref[2])"].Text))"
+        Write-Debug "device ip input valid result: $input_valid"
+        if ((($infoForm.Controls["$($text_ref[3])"].Text -notmatch $rx_host) -and -not [string]::IsNullOrWhiteSpace($infoForm.Controls["$($text_ref[3])"].Text)) -and $hostname) {
             Write-Warning "Device Hostname is not valid or contains invalid characters. Please ensure the hostname is between 1 and 15 characters, only contains letters and/or numbers, and that the first character is a letter."; $input_valid = $false
+            Write-Debug $infoForm.Controls["$($text_ref[3])"].Text
         }
+        Write-Debug "hostname valid result: $input_valid"
         Write-Debug "infoForm_result variable: $infoForm_result"
     } until ($input_valid -or ($infoForm_result -ne [System.Windows.Forms.DialogResult]::OK))
     
@@ -448,8 +497,36 @@ function regedit { param ( $path, $name, $value, [ValidateSet('String','ExpandSt
 
 
 <# THIS IS WHERE MOST OF THE CODE EXECUTION LIES #>
-function start-config { param( [switch]$default, [switch]$applicationdesigner, [switch]$librarybrowser, [switch]$notepadpp, [switch]$ultravnc, [switch]$twincat, [switch]$devtools, [switch]$netcfg, [switch]$hostname)
+function start-config { param( [switch]$default, [switch]$applicationdesigner, [switch]$librarybrowser, [switch]$notepadpp, [switch]$ultravnc, [switch]$twincat, [switch]$devtools, [switch]$is_server, [switch]$netcfg, [switch]$hostname)
+    #region - output for debugging
+    Write-Debug "function start-config install default:                 $default"
+    Write-Debug "function start-config install application designer:    $applicationdesigner"
+    Write-Debug "function start-config install library browser:         $librarybrowser"
+    Write-Debug "function start-config install notepad plus plus:       $notepadpp"
+    Write-Debug "function start-config install ultra vnc:               $ultravnc"
+    Write-Debug "function start-config install twincat:                 $twincat"
+    Write-Debug "function start-config move ahmi developer tools:       $devtools"
+    Write-Debug "function start-config configure network:               $netcfg"
+    Write-Debug "function start-config change device hostname :         $hostname"
+    #endregion - output for debugging
+    # continue developing
+    Write-Host "WORK IN PROGRESS"
+    if ($default) { install-default }
     
+    # set-firewall-rule     ->     SHOULD NOW BE DONE BY AHMI BACKEND INSTALLER
+
+    Write-Debug "prompt server ip output: $($info_prompt.ahmi_server_ip.output)`nprompt device ip output: $($info_prompt.device_ip.output)"
+    if (($null -ne $info_prompt.ahmi_server_ip.output) -and -not $is_server) { add-hostname $info_prompt.ahmi_server_ip.output $ahmi_hostname $hosts_file }
+    elseif (($null -ne $info_prompt.device_ip.output) -and $is_server) { add-hostname $info_prompt.device_ip.output $ahmi_hostname $hosts_file }
+    else { Write-Debug "no host file configuration done.`nhost file server ip: $($info_prompt.ahmi_server_ip.output)`nhost file device ip: $($info_prompt.device_ip.output)" }
+
+    if ($applicationdesigner) { install-application $apps.optional.applicationdesigner }
+    if ($librarybrowser) { install-application $apps.optional.librarybrowser }
+    if ($notepadpp) { install-application $apps.optional.notepadpp }
+    if ($ultravnc) { install-application $apps.optional.ultravnc }
+    if ($twincat) { install-twincat }
+    if ($devtools) { Write-Host "DEVTOOLS STILL A WIP" }
+    if ($netcfg) { Write-Host "NETCFG STILL A WIP" }
 }
 <# THIS IS WHERE MOST OF THE CODE EXECUTION LIES #>
 
@@ -544,63 +621,39 @@ if ($null -eq $selection) { Write-Debug "installMethodForm cancel button or x bu
 else { Write-Debug "installMethodForm selection: $selection equating to $($options[$selection])" }
 #endregion - create popup to get installation method
 
-
-
-# installing additional stuff depending on the user selection
-switch ($selection) {
-    1 { [Console]::Title = "aHMI Automated Setup - $($options[1]) (Administrator)"      # development
+# determining applications to install based on user selection
+switch ($selection) {   # this switch serves to get info and run start-config with the appropriate flags
+    1 { [Console]::Title = "aHMI Automated Setup - $($options[$selection]) (Administrator)"      # development
         get-info -twincat -server_ip
-        install-tcfiles
-        install-default
-        add-file-content "$($info_prompt.ahmi_server_ip.result)    $ahmi_hostname" $hosts_file
         Write-Verbose "Additional software to be installed: Application Designer, Library Browser, TwinCAT"
-        install-application $apps.optional.applicationdesigner
-        install-application $apps.optional.librarybrowser
-        install-application $apps.optional.twincat -noTimeout
+        start-config -default -applicationdesigner -librarybrowser -twincat -is_server
     }
 
-    2 { [Console]::Title = "aHMI Automated Setup - $($options[2]) (Administrator)"      # viewing
-        install-default
-        add-file-content "$($info_prompt.ahmi_server_ip.result)    $ahmi_hostname" $hosts_file
+    2 { [Console]::Title = "aHMI Automated Setup - $($options[$selection]) (Administrator)"      # viewing
+        start-config -default
     }
 
-    3 { [Console]::Title = "aHMI Automated Setup - $($options[3]) (Administrator)"      # update
+    3 { [Console]::Title = "aHMI Automated Setup - $($options[$selection]) (Administrator)"      # update
         install-application $apps.ahmi.backend -skip_install_check
         install-application $apps.ahmi.frontend -skip_install_check
     }
 
-    4 { [Console]::Title = "aHMI Automated Setup - $($options[4]) (Administrator)"      # server on plc
+    4 { [Console]::Title = "aHMI Automated Setup - $($options[$selection]) (Administrator)"      # server on plc
         get-info -device_ip
-        install-default
-        add-file-content "$($info_prompt.ahmi_server_ip.result)    $ahmi_hostname" $hosts_file
         Write-Verbose "Additional software to be installed: Application Designer, Library Browser, Notepad++, UltraVNC"
-        install-application $apps.optional.applicationdesigner
-        install-application $apps.optional.librarybrowser
-        install-application $apps.optional.notepadpp
-        install-application $apps.optional.ultravnc
+        start-config -default -applicationdesigner -librarybrowser -notepadpp -ultravnc -is_server
     }
 
-    5 { [Console]::Title = "aHMI Automated Setup - $($options[5]) (Administrator)"      # server on hmi
+    5 { [Console]::Title = "aHMI Automated Setup - $($options[$selection]) (Administrator)"      # server on hmi
         get-info -twincat -device_ip -hostname
-        install-tcfiles
-        install-default
-        add-file-content "$($info_prompt.ahmi_server_ip.result)    $ahmi_hostname" $hosts_file
         Write-Verbose "Additional software to be installed: Application Designer, Notepad++, UltraVNC, TwinCAT"
-        install-application $apps.optional.applicationdesigner
-        install-application $apps.optional.notepadpp
-        install-application $apps.optional.ultravnc
-        install-application $apps.optional.twincat -noTimeout
+        start-config -default -applicationdesigner -notepadpp -ultravnc -twincat -is_server
     }
 
-    6 { [Console]::Title = "aHMI Automated Setup - $($options[6]) (Administrator)"      # client
+    6 { [Console]::Title = "aHMI Automated Setup - $($options[$selection]) (Administrator)"      # client
         get-info -twincat -device_ip -server_ip -hostname
-        install-tcfiles
-        install-default
-        add-file-content "$($info_prompt.ahmi_server_ip.result)    $ahmi_hostname" $hosts_file
         Write-Verbose "Additional software to be installed: Notepad++, UltraVNC, TwinCAT"
-        install-application $apps.optional.notepadpp
-        install-application $apps.optional.ultravnc
-        install-application $apps.optional.twincat -noTimeout
+        start-config -default -notepadpp -ultravnc -twincat
     }
 
     default { 
@@ -614,6 +667,7 @@ switch ($selection) {
      }
 }
 
+#region - script ending
 $script_end_time = [DateTime]::Now
 $calculated_time = $script_end_time - $script_start_time
 $hrs = $calculated_time.Hours
@@ -631,3 +685,4 @@ elseif ($secs -gt 1) { $script_time += "$secs Seconds" }
 Write-Host "Installation Assistant Finished at $script_end_time taking $script_time to execute."
 Pause
 exit-application
+#endregion - script ending
