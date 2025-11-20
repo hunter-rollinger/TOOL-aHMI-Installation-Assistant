@@ -98,14 +98,14 @@ $info_prompt = [PSCustomObject]@{
         output = $null
     }
     device_ip = @{
-        default = $device_ip_address
+        current = $device_ip_address
         label = "Device IP Address:"
-        output = $null
+        new = $null
     }
     device_hostname = @{
-        default = $current_hostname
+        current = $current_hostname
         label = "Device Hostname:"
-        output = $null
+        new = $null
     }
 }
 
@@ -187,9 +187,16 @@ $apps = [PSCustomObject]@{
     }
 }
 
+# array of folder names for development tools
+$devtools_folder_names = (
+    "hmi firmware update tools",
+    "optimateiconsmanager",
+    "shiftregisterdesigner"
+)
+
 #endregion | variable declarations and type additions
 
-#region | functions
+#region | isolated functions
 function exit-application {
     Pause
     Exit
@@ -203,128 +210,49 @@ function restart-as-admin { param([switch]$force)
         Exit
     }
 }
-function test-installed {param($name, $version)
-    $64bit = "HKLM:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*"
-    $32bit = "HKLM:\Software\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall\*"
-    $user = "HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*"
-    $paths = @($64bit,$32bit,$user) | Where-Object { Test-Path $_ }
-    $result = Get-ChildItem $paths | Get-ItemProperty |
-    Where-Object { $_.DisplayVersion -like "*$version*" } |
-    Where-Object { $_.DisplayName -like "*$name*" } |
-    Select-Object DisplayName, DisplayVersion, Publisher, InstallDate
-    Write-Debug "Function test-installed returned with: `n$($result.DisplayName)   $($result.DisplayVersion)   $($result.Publisher)   $($result.InstallDate)"
-    return $result
-}
-function install-application {param ($pgm_to_install, [switch]$skip_install_check, [switch]$noTimeout, [switch]$extendedtimeout)
-    $stopwatch = [System.Diagnostics.Stopwatch]::StartNew()
-    $pgm = $null
-    $find_installer = $pgm_to_install.find_installer
-    $pgm_name = Get-ChildItem -Path "$script_path" -Recurse | Where-Object {$_.FullName -like "*$find_installer*"}
-    Write-Host "Attempting to install $pgm_name. Please wait..."
-    $pgm = $pgm_name | Select-Object -ExpandProperty FullName
-    Write-Debug "function install-application pgm path: $pgm"
-    if ($null -ne $pgm) {
-        $is_installed = $null
-        $pgm_to_install_name = $pgm_to_install.installed_name
-        if ($null -ne $pgm_to_install.installed_version) { $pgm_to_install_version = $pgm_to_install.installed_version } 
-        else {$pgm_to_install_version = ""}
-        $is_installed = test-installed $pgm_to_install_name $pgm_to_install_version
-        if (($null -eq $is_installed) -or ($skip_install_check)) {
-            if ($noTimeout) { $timeout_in_minutes = $app_install_timeout.notimeout }
-            elseif ($extendedtimeout) { $timeout_in_minutes = $app_install_timeout.extended }
-            else { $timeout_in_minutes = $app_install_timeout.default }
-            $timeout = $timeout_in_minutes * 60
-            Write-Debug "function install-application timeout in seconds: $timeout seconds"
-            $process = Start-Process $pgm -ArgumentList $pgm_to_install.install_args -PassThru
-            $Host.PrivateData.ProgressForegroundColor = [ConsoleColor]::White
-            $Host.PrivateData.ProgressBackgroundColor = [ConsoleColor]::DarkGray
-            while (-not $process.HasExited -and ($stopwatch.Elapsed.TotalSeconds -lt $timeout)) {
-                $duration = [Math]::Round($stopwatch.ElapsedMilliseconds) / 1000
-                $minutes_elapsed = [Math]::Round($duration / 60)
-                $seconds_elapsed = [Math]::Round($duration % 60)
-                if ($minutes_elapsed -eq 0) { $elapsed = "$seconds_elapsed seconds" }
-                else { $elapsed = "$minutes_elapsed minutes and $seconds_elapsed seconds" }
-                $progress = @{
-                    Activity        = "Installing $pgm_name. This could take up to $timeout_in_minutes minutes."
-                    Status          = "Time Elapsed: $elapsed"
-                    PercentComplete = ([Math]::Round($stopwatch.ElapsedMilliseconds) / ($timeout * 1000)) * 100
-                }
-                Write-Progress @progress
-                Start-Sleep -Milliseconds 1000
-            }
-            if ($process.HasExited) {
-                $is_installed = test-installed $pgm_to_install_name $pgm_to_install_version
-                if ($skip_install_check -or ($null -ne $is_installed)) {
-                    $total_seconds = [Math]::Round($stopwatch.elapsed.totalseconds)
-                    $formatted_time = "$([Math]::Round($total_seconds / 60)) Minutes and $([Math]::Round($total_seconds % 60)) Seconds"
-                    $end_time = (Get-Date).ToString('HH:mm:ss')
-                    Write-Host "$pgm_name finished installing at $end_time in $formatted_time."
-                }
-                else { Write-Warning "$pgm_name may have failed to install." }
-            } else {
-                Write-Warning "$pgm_name may have failed to install. Timeout of $timeout_in_minutes minutes reached."
-                $process.Kill()
-            }
-        } else {
-            Write-Warning "$pgm_name is already installed."
-        }
-    }
-    $stopwatch.stop()
-}
-function install-twincat {
-    Write-Host 'Installing TwinCAT Pre-Requisites...'
-    if (Get-ChildItem Cert:\LocalMachine\TrustedPublisher | Where-Object {$_.Subject -notlike "*Beckhoff*"}) {
-        $cert = Get-ChildItem -Path "$script_path" -Recurse | Where-Object {$_.FullName -like "*$($apps.optional.twincat.cert_name)*"} | Select-Object -ExpandProperty FullName
-        Write-Verbose "$(Import-Certificate -FilePath $cert -CertStoreLocation Cert:\LocalMachine\TrustedPublisher)"
-        if (Get-ChildItem Cert:\LocalMachine\TrustedPublisher | Where-Object {$_.Subject -like "*Beckhoff*"}) { Write-Host 'Certificate Installed Successfully.' }
-        else { Write-Warning 'Certificate Failed to Install. A prompt will eventually appear that you will have to click to complete the TwinCAT Runtime installation.' }
-    } else { Write-Host "TwinCAT Certificate already installed." }
-    foreach ($driver in $apps.optional.twincat.drivers) {
-        $tc_driver_status = pnputil /enum-drivers | findstr /I $driver
-        if ($tc_driver_status -notlike "*$driver*") {
-            $driver_path = Get-ChildItem -Path "$script_path" -Recurse | Where-Object {($_.FullName -like "*$driver*") -and ($_.Extension -match '.inf') -and -not ($_.PSIsContainer)} | Select-Object -ExpandProperty FullName
-            Write-Verbose "$(pnputil /add-driver $driver_path /install)"
-            $install_result = pnputil /enum-drivers | findstr /I $driver
-            if ($install_result -like "*$driver*") { Write-Host "Driver $driver Installed Successfully." }
-            else{ Write-Warning "Driver $driver may have failed to install. A prompt will eventually appear that you will have to click to complete the TwinCAT Runtime installation." }
-        } else { Write-Host "Driver $driver is already installed." }
-    }
-    Write-Host "Installing TwinCAT..."
-    install-application $apps.optional.twincat -noTimeout
-    Write-Host "Modifying TwinCAT Installation. This will only take a moment."
-    Write-Debug "executing ethercat topology fix."
-    $ethercat_topology_fix = Get-ChildItem -Path "$script_path" -Recurse | Where-Object {$_.FullName -like "*$($apps.optional.twincat.ecat_filename)*"} | Select-Object -ExpandProperty FullName
-    Write-Debug "topology fix path: $ethercat_topology_fix"
-    Write-Debug "unregistering existing ectopology dll"
-    $unreg_existing = Test-Path $apps.optional.twincat.ecat_destination | Out-Null
-    if ($unreg_existing) {
-        $unreg_dll = Start-Process C:\Windows\System32\regsvr32.exe -ArgumentList "/s /u $($apps.optional.twincat.ecat_destination)" -PassThru
-        $unreg_dll.WaitForExit(5000)
-        $exit_code = $unreg_dll.ExitCode
-        Write-Verbose "DLL Unregistration Exit Code: $exit_code"
-        if($exit_code -ne 0) {
-            Write-Debug "function install-twincat: regsvr32 (uninstall dll) exited with error $exit_code"
-        } else { Write-Host "Old EtherCAT Topology DLL Successfully Unregistered" }
-    } else { Write-Verbose "No existing ECTopology DLL Found. Cannot Unregister." }
-    Copy-Item -LiteralPath $ethercat_topology_fix -Destination $apps.optional.twincat.ecat_destination -Force
-    $ectopology_moved = Test-Path $apps.optional.twincat.ecat_destination | Out-Null
-    Write-Debug "ethercat topology moved? $ectopology_moved"
-    if ($ectopology_moved) {
-        $register_dll = Start-Process C:\Windows\System32\regsvr32.exe -ArgumentList "/s $($apps.optional.twincat.ecat_destination)" -PassThru
-        $register_dll.WaitForExit(5000)
-        $exit_code = $register_dll.ExitCode
-        Write-Verbose "DLL Registration Exit Code: $exit_code"
-        if($exit_code -ne 0) {
-            Write-Debug "function install-twincat: regsvr32 (install dll) exited with error $exit_code"
-            Write-Host "New EtherCAT Topology DLL Failed to Register."
-        } else { Write-Host "New EtherCAT Topology DLL Successfully Registered" }
-    } else { Write-Host "EtherCAT Topology file not found in directory: $($apps.optional.twincat.ecat_destination)" }
+function write-problem { param($output)
+    $old_color = [Console]::ForegroundColor
+    [Console]::ForegroundColor = 'Red'
+    Write-Host "ERROR: $output"
+    [Console]::ForegroundColor = $old_color
 }
 function set-firewall-rule {
     if (-not (Get-NetFirewallRule -DisplayName "aHMIv2 Backend" -ErrorAction SilentlyContinue)) {
         Write-Verbose "$(New-NetFirewallRule -DisplayName "aHMIv2 Backend" -Direction Inbound -Action Allow -Protocol TCP -LocalPort 8060 -Profile Private,Public)"
         Write-Host "Created Firewall Rule for aHMIv2 Backend."
+        if (-not (Get-NetFirewallRule -DisplayName "aHMIv2 Backend" -ErrorAction SilentlyContinue)) { write-problem "Failed to Create Firewall Rule for aHMI Backend." }
     } else { Write-Host "Firewall Rule Already Exists." }
+}
+function test-reboot-required {
+    if (Get-ChildItem "HKLM:\Software\Microsoft\Windows\CurrentVersion\Component Based Servicing\RebootPending" -ErrorAction Ignore) { return $true }
+    if (Get-Item "HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\WindowsUpdate\Auto Update\RebootRequired" -ErrorAction Ignore) { return $true }
+    if (Get-ItemProperty "HKLM:\SYSTEM\CurrentControlSet\Control\Session Manager" -Name PendingFileRenameOperations -ErrorAction Ignore) { return $true }
+    try { 
+        $util = [wmiclass]"\\.\root\ccm\clientsdk:CCM_ClientUtilities"
+        $status = $util.DetermineIfRebootPending()
+        if (($null -ne $status) -and $status.RebootPending) { return $true }
+    } catch { }
+    return $false
+}
+function move-devtools {
+    $destination_folder = 'C:\aHMI Development Tools'
+    if (-not (Test-Path $destination_folder)) { New-Item -Path 'C:\' -Name 'aHMI Development Tools' -ItemType 'Directory' | Out-Null}
+    Write-Host "Development Tools destination folder located at $destination_folder."
+    foreach ($devtool in $devtools_folder_names) {
+        Write-Debug "function move-devtools dev tool name: $devtool"
+        $item_name = Get-ChildItem -Recurse | Where-Object {$_.FullName -like "*$devtool*"}
+        Write-Debug "function move-devtools source item: $source"
+        $source = $item_name | Select-Object -ExpandProperty FullName
+        Write-Debug "function move-devtools item name: $item_name"
+        $destination = "$destination_folder\$item_name"
+        if (Test-Path $destination) { Write-Host "Development Tool: $devtool already in destination folder $destination" }
+        else {
+            Copy-Item -Path $source -Destination $destination
+            $result = Test-Path $destination
+            if ($result) { Write-Host "Development Tool: $devtool copied to $destination" }
+            else { write-problem "Development Tool: $devtool failed to copy from $source to $destination" }
+        }
+    }
 }
 function add-hostname { param($ip_addr, $hostname, $file)
     Write-Debug "function add-hostname:`n   file to be modified: $file`n   new info to be added: $ip_addr`t$hostname"
@@ -338,23 +266,34 @@ function add-hostname { param($ip_addr, $hostname, $file)
     else { Add-Content -Path $file -Value "$ip_addr`t$hostname" -NoNewLine }
     Write-Host "File $file modified successfully."
 }
-
-function install-default {
-    Write-Verbose "Applications to be installed: .NET Runtime, ASP.NET Core, Windows Desktop Runtime, Microsoft Edge Web View, aHMI Backend, aHMI Optimate Frontend, aHMI Service Controller"
-    
-    install-application $apps.dependencies.dotnet_runtime -extendedtimeout
-    install-application $apps.dependencies.aspnet_core
-    install-application $apps.dependencies.windows_desktop_runtime
-    install-application $apps.dependencies.msedge_webview2
-
-    install-application $apps.ahmi.backend
-    install-application $apps.ahmi.frontend
-    install-application $apps.ahmi.servicecontroller
+function set-registry { param ( $path, $name, [Int32]$value)
+    $path_exists = Test-Path $path
+    if (-not $path_exists) {
+        Write-Debug "$path_exists did not exist. creating..."
+        Write-Verbose "Registry Entry: $(New-Item -Path $path -Force -ErrorAction Continue)"
+    }
+    if (Test-Path $path) {
+        $item_exists = (Get-Item $path).Property -contains $name
+        if (-not $item_exists) {
+            Write-Debug "$item_exists property did not exist. creating..."
+            Write-Verbose "Registry Property: $(New-ItemProperty -Path $path -Name $name -PropertyType DWORD -Value $value -Force -ErrorAction Continue)"
+        }
+        if ((Get-Item $path).Property -contains $name) {
+            $oldValue = (Get-ItemProperty -Path $path -Name $name).$name
+            Set-ItemProperty -Path $path -Name $name -Value $value -Force -ErrorAction Continue
+            if ((Get-ItemProperty -Path $path -Name $name).$name -eq $value) {
+                Write-Host "Registry entry $name located at $path changed from $oldValue to $value"
+            } else { write-problem "Failed to change value of $name from $oldValue to $value located at $path." }
+        } else { write-problem "Failed to create registry property $name at $path." }
+    } else { write-problem "Failed to create registry entry at $path." }
 }
+#endregion | isolated functions
+
+#region | installation functions
 function get-info { param([switch]$twincat, [switch]$server_ip, [switch] $device_ip, [switch]$hostname)
     Write-Debug "start of get-info function:`ntwincat:     $twincat`nserver ip:   $server_ip`ndevice ip:   $device_ip`nhostname:    $hostname"
     if (($twincat -eq $false) -and ($server_ip -eq $false) -and ($device_ip -eq $false) -and ($hostname -eq $false)) { return $null }
-    $prompt_array = @($info_prompt.twincat.default, $info_prompt.ahmi_server_ip.default, $info_prompt.device_ip.default, $info_prompt.device_hostname.default)
+    $prompt_array = @($info_prompt.twincat.default, $info_prompt.ahmi_server_ip.default, $info_prompt.device_ip.current, $info_prompt.device_hostname.current)
     $prompt_labels = @($info_prompt.twincat.label, $info_prompt.ahmi_server_ip.label, $info_prompt.device_ip.label, $info_prompt.device_hostname.label)
     $text_ref = $prompt_labels | ForEach-Object { ($_ -replace "\s*\(.*\):", "") -replace "\s+", "_" }
 
@@ -467,66 +406,201 @@ function get-info { param([switch]$twincat, [switch]$server_ip, [switch] $device
         else { $info_prompt.ahmi_server_ip.output = $info_prompt.ahmi_server_ip.default }
         if ($server_ip) { Write-Host $($info_prompt.ahmi_server_ip.label) $($info_prompt.ahmi_server_ip.output) }
 
-        if (($null -ne $infoForm.Controls["$($text_ref[2])"].Text) -and $device_ip) { $info_prompt.device_ip.output = $infoForm.Controls["$($text_ref[2])"].Text }
-        else { $info_prompt.device_ip.output = $info_prompt.device_ip.default }
-        if ($device_ip) { Write-Host $($info_prompt.device_ip.label) $($info_prompt.device_ip.output) }
+        if (($null -ne $infoForm.Controls["$($text_ref[2])"].Text) -and $device_ip) { $info_prompt.device_ip.new = $infoForm.Controls["$($text_ref[2])"].Text }
+        else { $info_prompt.device_ip.new = $info_prompt.device_ip.current }
+        if ($device_ip) { Write-Host $($info_prompt.device_ip.label) $($info_prompt.device_ip.new) }
         
-        if (($null -ne $infoForm.Controls["$($text_ref[3])"].Text) -and $hostname) { $info_prompt.device_hostname.output = $infoForm.Controls["$($text_ref[3])"].Text }
-        else { $info_prompt.device_hostname.output = $info_prompt.device_hostname.default }
-        if ($hostname) { Write-Host $($info_prompt.device_hostname.label) $($info_prompt.device_hostname.output) }
+        if (($null -ne $infoForm.Controls["$($text_ref[3])"].Text) -and $hostname) { $info_prompt.device_hostname.new = $infoForm.Controls["$($text_ref[3])"].Text }
+        else { $info_prompt.device_hostname.new = $info_prompt.device_hostname.current }
+        if ($hostname) { Write-Host $($info_prompt.device_hostname.label) $($info_prompt.device_hostname.new) }
     }
     else { Write-Debug "infoForm cancel button or x button clicked"; exit-application }
 }
-function regedit { param ( $path, $name, $value, [ValidateSet('String','ExpandString','Binary','DWord','MultiString','Qword')] [string]$type = 'Unknown')
-    $dbg_path = Test-Path $path
-    if (-not $dbg_path) {
-        Write-Debug "$dbg_path path did not exist. creating..."
-        Write-Verbose "Registry Entry: $(New-Item -Path $path -Force -ErrorAction Continue)"
-    }
-    $dbg_name = (Get-Item $path).Property -contains $name
-    if (-not $dbg_name) {
-        Write-Debug "$dbg_name property did not exist. creating..."
-        Write-Verbose "Registry Property: $(New-ItemProperty -Path $path -Name $name -PropertyType $type -Value $value -Force -ErrorAction Continue)"
-    }
-    $oldValue = (Get-ItemProperty -Path $path -Name $name).$name
-    Set-ItemProperty -Path $path -Name $name -Value $value -Force -ErrorAction Continue
-    Write-Host "Registry entry $name located at $path changed from $oldValue to $value"
+function test-installed {param($name, $version)
+    $64bit = "HKLM:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*"
+    $32bit = "HKLM:\Software\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall\*"
+    $user = "HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*"
+    $paths = @($64bit,$32bit,$user) | Where-Object { Test-Path $_ }
+    $result = Get-ChildItem $paths | Get-ItemProperty |
+    Where-Object { $_.DisplayVersion -like "*$version*" } |
+    Where-Object { $_.DisplayName -like "*$name*" } |
+    Select-Object DisplayName, DisplayVersion, Publisher, InstallDate
+    Write-Debug "Function test-installed returned with: `n$($result.DisplayName)   $($result.DisplayVersion)   $($result.Publisher)   $($result.InstallDate)"
+    return $result
 }
+function install-application {param ($pgm_to_install, [switch]$skip_install_check, [switch]$noTimeout, [switch]$extendedtimeout)
+    $stopwatch = [System.Diagnostics.Stopwatch]::StartNew()
+    $pgm = $null
+    $find_installer = $pgm_to_install.find_installer
+    $pgm_name = Get-ChildItem -Path "$script_path" -Recurse | Where-Object {$_.FullName -like "*$find_installer*"}
+    Write-Host "Attempting to install $pgm_name. Please wait..."
+    $pgm = $pgm_name | Select-Object -ExpandProperty FullName
+    Write-Debug "function install-application pgm path: $pgm"
+    if ($null -ne $pgm) {
+        $is_installed = $null
+        $pgm_to_install_name = $pgm_to_install.installed_name
+        if ($null -ne $pgm_to_install.installed_version) { $pgm_to_install_version = $pgm_to_install.installed_version } 
+        else {$pgm_to_install_version = ""}
+        $is_installed = test-installed $pgm_to_install_name $pgm_to_install_version
+        if (($null -eq $is_installed) -or ($skip_install_check)) {
+            if ($noTimeout) { $timeout_in_minutes = $app_install_timeout.notimeout }
+            elseif ($extendedtimeout) { $timeout_in_minutes = $app_install_timeout.extended }
+            else { $timeout_in_minutes = $app_install_timeout.default }
+            $timeout = $timeout_in_minutes * 60
+            Write-Debug "function install-application timeout in seconds: $timeout seconds"
+            $process = Start-Process $pgm -ArgumentList $pgm_to_install.install_args -PassThru
+            $Host.PrivateData.ProgressForegroundColor = [ConsoleColor]::White
+            $Host.PrivateData.ProgressBackgroundColor = [ConsoleColor]::DarkGray
+            while (-not $process.HasExited -and ($stopwatch.Elapsed.TotalSeconds -lt $timeout)) {
+                $duration = [Math]::Round($stopwatch.ElapsedMilliseconds) / 1000
+                $minutes_elapsed = [Math]::Round($duration / 60)
+                $seconds_elapsed = [Math]::Round($duration % 60)
+                if ($minutes_elapsed -eq 0) { $elapsed = "$seconds_elapsed seconds" }
+                else { $elapsed = "$minutes_elapsed minutes and $seconds_elapsed seconds" }
+                $progress = @{
+                    Activity        = "Installing $pgm_name. This could take up to $timeout_in_minutes minutes."
+                    Status          = "Time Elapsed: $elapsed"
+                    PercentComplete = ([Math]::Round($stopwatch.ElapsedMilliseconds) / ($timeout * 1000)) * 100
+                }
+                Write-Progress @progress
+                Start-Sleep -Milliseconds 1000
+            }
+            if ($process.HasExited) {
+                $is_installed = test-installed $pgm_to_install_name $pgm_to_install_version
+                if ($skip_install_check -or ($null -ne $is_installed)) {
+                    $total_seconds = [Math]::Round($stopwatch.elapsed.totalseconds)
+                    $formatted_time = "$([Math]::Round($total_seconds / 60)) Minutes and $([Math]::Round($total_seconds % 60)) Seconds"
+                    $end_time = (Get-Date).ToString('HH:mm:ss')
+                    Write-Host "$pgm_name finished installing at $end_time in $formatted_time."
+                }
+                else { write-problem "$pgm_name may have failed to install." }
+            } else {
+                write-problem "$pgm_name may have failed to install. Timeout of $timeout_in_minutes minutes reached."
+                $process.Kill()
+            }
+        } else {
+            Write-Warning "$pgm_name is already installed."
+        }
+    }
+    $stopwatch.stop()
+}
+function install-twincat {
+    Write-Host 'Installing TwinCAT Pre-Requisites...'
+    if (Get-ChildItem Cert:\LocalMachine\TrustedPublisher | Where-Object {$_.Subject -notlike "*Beckhoff*"}) {
+        $cert = Get-ChildItem -Path "$script_path" -Recurse | Where-Object {$_.FullName -like "*$($apps.optional.twincat.cert_name)*"} | Select-Object -ExpandProperty FullName
+        Write-Verbose "$(Import-Certificate -FilePath $cert -CertStoreLocation Cert:\LocalMachine\TrustedPublisher)"
+        if (Get-ChildItem Cert:\LocalMachine\TrustedPublisher | Where-Object {$_.Subject -like "*Beckhoff*"}) { Write-Host 'Certificate Installed Successfully.' }
+        else { write-problem 'Certificate Failed to Install. A prompt will eventually appear that you will have to click to complete the TwinCAT Runtime installation.' }
+    } else { Write-Host "TwinCAT Certificate already installed." }
+    foreach ($driver in $apps.optional.twincat.drivers) {
+        $tc_driver_status = pnputil /enum-drivers | findstr /I $driver
+        if ($tc_driver_status -notlike "*$driver*") {
+            $driver_path = Get-ChildItem -Path "$script_path" -Recurse | Where-Object {($_.FullName -like "*$driver*") -and ($_.Extension -match '.inf') -and -not ($_.PSIsContainer)} | Select-Object -ExpandProperty FullName
+            Write-Verbose "$(pnputil /add-driver $driver_path /install)"
+            $install_result = pnputil /enum-drivers | findstr /I $driver
+            if ($install_result -like "*$driver*") { Write-Host "Driver $driver Installed Successfully." }
+            else{ write-problem "Driver $driver may have failed to install. A prompt will eventually appear that you will have to click to complete the TwinCAT Runtime installation." }
+        } else { Write-Host "Driver $driver is already installed." }
+    }
+    Write-Host "Installing TwinCAT..."
+    install-application $apps.optional.twincat -noTimeout
+    Write-Host "Modifying TwinCAT Installation. This will only take a moment."
+    Write-Debug "executing ethercat topology fix."
+    $ethercat_topology_fix = Get-ChildItem -Path "$script_path" -Recurse | Where-Object {$_.FullName -like "*$($apps.optional.twincat.ecat_filename)*"} | Select-Object -ExpandProperty FullName
+    Write-Debug "topology fix path: $ethercat_topology_fix"
+    Write-Debug "unregistering existing ectopology dll"
+    $unreg_existing = Test-Path $apps.optional.twincat.ecat_destination | Out-Null
+    if ($unreg_existing) {
+        $unreg_dll = Start-Process C:\Windows\System32\regsvr32.exe -ArgumentList "/s /u $($apps.optional.twincat.ecat_destination)" -PassThru
+        $unreg_dll.WaitForExit(5000)
+        $exit_code = $unreg_dll.ExitCode
+        Write-Verbose "DLL Unregistration Exit Code: $exit_code"
+        if($exit_code -ne 0) {
+            Write-Debug "function install-twincat: regsvr32 (uninstall dll) exited with error $exit_code"
+        } else { Write-Host "Old EtherCAT Topology DLL Successfully Unregistered" }
+    } else { Write-Warning "No existing ECTopology DLL Found. Cannot Unregister." }
+    Copy-Item -LiteralPath $ethercat_topology_fix -Destination $apps.optional.twincat.ecat_destination -Force
+    $ectopology_moved = Test-Path $apps.optional.twincat.ecat_destination | Out-Null
+    Write-Debug "ethercat topology moved? $ectopology_moved"
+    if ($ectopology_moved) {
+        $register_dll = Start-Process C:\Windows\System32\regsvr32.exe -ArgumentList "/s $($apps.optional.twincat.ecat_destination)" -PassThru
+        $register_dll.WaitForExit(5000)
+        $exit_code = $register_dll.ExitCode
+        Write-Verbose "DLL Registration Exit Code: $exit_code"
+        if($exit_code -ne 0) {
+            Write-Debug "function install-twincat: regsvr32 (install dll) exited with error $exit_code"
+            write-problem "New EtherCAT Topology DLL Failed to Register."
+        } else { Write-Host "New EtherCAT Topology DLL Successfully Registered" }
+    } else { write-problem "EtherCAT Topology file not found in directory: $($apps.optional.twincat.ecat_destination)" }
+}
+function install-default {
+    Write-Verbose "Applications to be installed: .NET Runtime, ASP.NET Core, Windows Desktop Runtime, Microsoft Edge Web View, aHMI Backend, aHMI Optimate Frontend, aHMI Service Controller"
+    
+    install-application $apps.dependencies.dotnet_runtime -extendedtimeout
+    install-application $apps.dependencies.aspnet_core
+    install-application $apps.dependencies.windows_desktop_runtime
+    install-application $apps.dependencies.msedge_webview2
 
-#endregion | functions
+    install-application $apps.ahmi.backend
+    install-application $apps.ahmi.frontend
+    install-application $apps.ahmi.servicecontroller
+}
+#endregion | installation functions
 
 
 <# THIS IS WHERE MOST OF THE CODE EXECUTION LIES #>
-function start-config { param( [switch]$default, [switch]$applicationdesigner, [switch]$librarybrowser, [switch]$notepadpp, [switch]$ultravnc, [switch]$twincat, [switch]$devtools, [switch]$is_server, [switch]$netcfg, [switch]$hostname)
+function set-software { param( [switch]$default, [switch]$applicationdesigner, [switch]$librarybrowser, [switch]$notepadpp, [switch]$ultravnc, [switch]$twincat, [switch]$devtools, [switch]$is_server)
     #region - output for debugging
-    Write-Debug "function start-config install default:                 $default"
-    Write-Debug "function start-config install application designer:    $applicationdesigner"
-    Write-Debug "function start-config install library browser:         $librarybrowser"
-    Write-Debug "function start-config install notepad plus plus:       $notepadpp"
-    Write-Debug "function start-config install ultra vnc:               $ultravnc"
-    Write-Debug "function start-config install twincat:                 $twincat"
-    Write-Debug "function start-config move ahmi developer tools:       $devtools"
-    Write-Debug "function start-config configure network:               $netcfg"
-    Write-Debug "function start-config change device hostname :         $hostname"
+    Write-Debug "function set-software install default:                 $default"
+    Write-Debug "function set-software install application designer:    $applicationdesigner"
+    Write-Debug "function set-software install library browser:         $librarybrowser"
+    Write-Debug "function set-software install notepad plus plus:       $notepadpp"
+    Write-Debug "function set-software install ultra vnc:               $ultravnc"
+    Write-Debug "function set-software install twincat:                 $twincat"
+    Write-Debug "function set-software move ahmi developer tools:       $devtools"
     #endregion - output for debugging
-    # continue developing
-    Write-Host "WORK IN PROGRESS"
+    
     if ($default) { install-default }
     
-    # set-firewall-rule     ->     SHOULD NOW BE DONE BY AHMI BACKEND INSTALLER
+    set-firewall-rule       # this should be done by the backend installer now but it lives on here just in case
 
-    Write-Debug "prompt server ip output: $($info_prompt.ahmi_server_ip.output)`nprompt device ip output: $($info_prompt.device_ip.output)"
+    # if server ip is null (not needed or not input) use device ip for ahmi server in hosts file. else use loopback fallback ip (127.0.0.1)
+    Write-Debug "prompt server ip output: $($info_prompt.ahmi_server_ip.output)`nprompt device ip output: $($info_prompt.device_ip.new)"
     if (($null -ne $info_prompt.ahmi_server_ip.output) -and -not $is_server) { add-hostname $info_prompt.ahmi_server_ip.output $ahmi_hostname $hosts_file }
-    elseif (($null -ne $info_prompt.device_ip.output) -and $is_server) { add-hostname $info_prompt.device_ip.output $ahmi_hostname $hosts_file }
-    else { Write-Debug "no host file configuration done.`nhost file server ip: $($info_prompt.ahmi_server_ip.output)`nhost file device ip: $($info_prompt.device_ip.output)" }
+    elseif (($null -ne $info_prompt.device_ip.new) -and $is_server) { add-hostname $info_prompt.device_ip.new $ahmi_hostname $hosts_file }
+    else { add-hostname $info_prompt.ahmi_server_ip.fallback $ahmi_hostname $hosts_file; Write-Verbose "Added Hostname: $ahmi_hostname. Fallback IP Used: $($info_prompt.ahmi_server_ip.fallback)" }
 
     if ($applicationdesigner) { install-application $apps.optional.applicationdesigner }
     if ($librarybrowser) { install-application $apps.optional.librarybrowser }
     if ($notepadpp) { install-application $apps.optional.notepadpp }
     if ($ultravnc) { install-application $apps.optional.ultravnc }
     if ($twincat) { install-twincat }
-    if ($devtools) { Write-Host "DEVTOOLS STILL A WIP" }
-    if ($netcfg) { Write-Host "NETCFG STILL A WIP" }
+    if ($devtools) { move-devtools }
+} 
+function set-hardware { param( [switch]$hostname, [switch]$netcfg )
+    Write-Debug "function set-hardware netcfg:      $netcfg"
+    Write-Debug "function set-hardware hostname:    $hostname"
+    # check if hostname was requested, ensure hostname is not empty, and check that hostname has changed
+    if ($hostname -and ($info_prompt.device_hostname.new -ne [string]::IsNullOrWhiteSpace) -and ($info_prompt.device_hostname.new -ne $info_prompt.device_hostname.current)) {
+        Write-Host "Old Device Name: $($info_prompt.device_hostname.current)"
+        Write-Host "New Device Name: $($info_prompt.device_hostname.new)"
+        $rename_computer = Rename-Computer -NewName $info_prompt.device_hostname.new -Force -PassThru
+        Write-Debug "function set-hardware rename computer exit code: $rename_computer"
+        if ($rename_computer.HasSucceeded) {
+            Write-Debug "function set-hardware rename computer result: $($rename_computer.HasSucceeded)"
+            Write-Host "Computer Successfully Renamed. New Name: $($rename_computer.NewComputerName)"
+            Write-Verbose "Function Set-Hardware Success - Old Computer Name: $($rename_computer.OldComputerName)"
+        } else {
+            write-problem "Rename Computer Function Failed." - -ErrorAction Continue
+            Write-Verbose "Function Set-Hardware Failed - Old Computer Name: $($rename_computer.OldComputerName)"
+            Write-Verbose "Function Set-Hardware Failed - New Computer Name: $($rename_computer.NewComputerName)"
+        }
+    }
+    if ($netcfg -and ($info_prompt.device_ip.new -ne [string]::IsNullOrWhiteSpace) -and ($info_prompt.device_ip.new -ne $info_prompt.device_ip.current)) {
+
+    }
+}
+function set-registries { param( [switch]$plc )
 }
 <# THIS IS WHERE MOST OF THE CODE EXECUTION LIES #>
 
@@ -615,22 +689,22 @@ if (($null -eq $backend_installed) -or ($null -eq $frontend_installed)) {
     $apps.ahmi.frontend.installed_version = $backend_installed.DisplayVersion
 }
 
-Write-Verbose "$($installMethodForm.ShowDialog())"
+Write-Verbose "Install Method Form Dialog Result: $($installMethodForm.ShowDialog())"
 # if selection is null something went wrong or the user closed without clicking a button
 if ($null -eq $selection) { Write-Debug "installMethodForm cancel button or x button clicked"; exit-application }
 else { Write-Debug "installMethodForm selection: $selection equating to $($options[$selection])" }
 #endregion - create popup to get installation method
 
 # determining applications to install based on user selection
-switch ($selection) {   # this switch serves to get info and run start-config with the appropriate flags
+switch ($selection) {   # this switch serves to get info and run set-software and set-hardware with the appropriate flags
     1 { [Console]::Title = "aHMI Automated Setup - $($options[$selection]) (Administrator)"      # development
         get-info -twincat -server_ip
         Write-Verbose "Additional software to be installed: Application Designer, Library Browser, TwinCAT"
-        start-config -default -applicationdesigner -librarybrowser -twincat -is_server
+        set-software -default -applicationdesigner -librarybrowser -twincat -is_server
     }
 
     2 { [Console]::Title = "aHMI Automated Setup - $($options[$selection]) (Administrator)"      # viewing
-        start-config -default
+        set-software -default
     }
 
     3 { [Console]::Title = "aHMI Automated Setup - $($options[$selection]) (Administrator)"      # update
@@ -641,19 +715,24 @@ switch ($selection) {   # this switch serves to get info and run start-config wi
     4 { [Console]::Title = "aHMI Automated Setup - $($options[$selection]) (Administrator)"      # server on plc
         get-info -device_ip
         Write-Verbose "Additional software to be installed: Application Designer, Library Browser, Notepad++, UltraVNC"
-        start-config -default -applicationdesigner -librarybrowser -notepadpp -ultravnc -is_server
+        set-software -default -applicationdesigner -librarybrowser -notepadpp -ultravnc -is_server
+        set-registries -plc
     }
 
     5 { [Console]::Title = "aHMI Automated Setup - $($options[$selection]) (Administrator)"      # server on hmi
         get-info -twincat -device_ip -hostname
         Write-Verbose "Additional software to be installed: Application Designer, Notepad++, UltraVNC, TwinCAT"
-        start-config -default -applicationdesigner -notepadpp -ultravnc -twincat -is_server
+        set-software -default -applicationdesigner -notepadpp -ultravnc -twincat -is_server
+        set-hardware -hostname -netcfg
+        set-registries
     }
 
     6 { [Console]::Title = "aHMI Automated Setup - $($options[$selection]) (Administrator)"      # client
         get-info -twincat -device_ip -server_ip -hostname
         Write-Verbose "Additional software to be installed: Notepad++, UltraVNC, TwinCAT"
-        start-config -default -notepadpp -ultravnc -twincat
+        set-software -default -notepadpp -ultravnc -twincat
+        set-hardware -hostname -netcfg
+        set-registries
     }
 
     default { 
