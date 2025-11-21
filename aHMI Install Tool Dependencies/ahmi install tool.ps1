@@ -14,6 +14,20 @@ Clear-Host
 $script_start_time = [DateTime]::Now
 Write-Host "Script starting execution at $script_start_time"
 
+# check if app is already running
+$app_status = Get-Process | Where-Object {$_.MainWindowTitle -like "*aHMI Automated Setup*"} | Format-Table -Property MainWindowTitle,ProcessName,Id
+if ($null -ne $app_status) {
+    $global:balloon = New-Object System.Windows.Forms.NotifyIcon
+    $path = (Get-Process -id $pid).Path
+    $balloon.Icon = [System.Drawing.Icon]::ExtractAssociatedIcon($path) 
+    $balloon.BalloonTipIcon = [System.Windows.Forms.ToolTipIcon]::Warning 
+    $balloon.BalloonTipText = 'Another instance of the program is already running.'
+    $balloon.BalloonTipTitle = 'aHMI Automated Setup' 
+    $balloon.Visible = $true 
+    $balloon.ShowBalloonTip(10000)
+    Exit
+} else { [Console]::Title = "aHMI Automated Setup" }    # set window title if not running
+
 # let user know what mode is enabled
 if ($app_verbose -or $app_debug) {
     $VerbosePreference = 2
@@ -31,20 +45,6 @@ if ($app_debug) {
 # add modules
 Add-Type -AssemblyName System.Drawing
 Add-Type -AssemblyName System.Windows.Forms
-
-# check if app is already running
-$app_status = Get-Process | Where-Object {$_.MainWindowTitle -like "*aHMI Automated Setup*"} | Format-Table -Property MainWindowTitle,ProcessName,Id
-if ($null -ne $app_status) {
-    $global:balloon = New-Object System.Windows.Forms.NotifyIcon
-    $path = (Get-Process -id $pid).Path
-    $balloon.Icon = [System.Drawing.Icon]::ExtractAssociatedIcon($path) 
-    $balloon.BalloonTipIcon = [System.Windows.Forms.ToolTipIcon]::Warning 
-    $balloon.BalloonTipText = 'Another instance of the program is already running.'
-    $balloon.BalloonTipTitle = 'aHMI Automated Setup' 
-    $balloon.Visible = $true 
-    $balloon.ShowBalloonTip(10000)
-    Exit
-} else { [Console]::Title = "aHMI Automated Setup" }    # set window title if not running
 
 #endregion - setup and configuration
 
@@ -173,6 +173,7 @@ $apps = [PSCustomObject]@{
             drivers = @('tcesb','tcpnp','tcusb')
             ecat_filename = "ectopology"
             ecat_destination = "C:\TwinCAT\Io\EcTopology.dll"
+            pscmdlets = @('PackageManagement','PowerShellGet','TcXaeMgmt')
         }
         notepadpp = @{
             find_installer = 'npp'
@@ -484,7 +485,22 @@ function install-application {param ($pgm_to_install, [switch]$skip_install_chec
     }
     $stopwatch.stop()
 }
-function install-twincat {
+function install-default {
+    Write-Verbose "Applications to be installed: .NET Runtime, ASP.NET Core, Windows Desktop Runtime, Microsoft Edge Web View, aHMI Backend, aHMI Optimate Frontend, aHMI Service Controller"
+    
+    install-application $apps.dependencies.dotnet_runtime -extendedtimeout
+    install-application $apps.dependencies.aspnet_core
+    install-application $apps.dependencies.windows_desktop_runtime
+    install-application $apps.dependencies.msedge_webview2
+
+    install-application $apps.ahmi.backend
+    install-application $apps.ahmi.frontend
+    install-application $apps.ahmi.servicecontroller
+}
+#endregion | installation functions
+
+#region | twincat specific functions
+function install-tcprerequisites {
     Write-Host 'Installing TwinCAT Pre-Requisites...'
     if (Get-ChildItem Cert:\LocalMachine\TrustedPublisher | Where-Object {$_.Subject -notlike "*Beckhoff*"}) {
         $cert = Get-ChildItem -Path "$script_path" -Recurse | Where-Object {$_.FullName -like "*$($apps.optional.twincat.cert_name)*"} | Select-Object -ExpandProperty FullName
@@ -502,8 +518,8 @@ function install-twincat {
             else{ write-problem "Driver $driver may have failed to install. A prompt will eventually appear that you will have to click to complete the TwinCAT Runtime installation." }
         } else { Write-Host "Driver $driver is already installed." }
     }
-    Write-Host "Installing TwinCAT..."
-    install-application $apps.optional.twincat -noTimeout
+}
+function edit-tcinstall {
     Write-Host "Modifying TwinCAT Installation. This will only take a moment."
     Write-Debug "executing ethercat topology fix."
     $ethercat_topology_fix = Get-ChildItem -Path "$script_path" -Recurse | Where-Object {$_.FullName -like "*$($apps.optional.twincat.ecat_filename)*"} | Select-Object -ExpandProperty FullName
@@ -516,7 +532,7 @@ function install-twincat {
         $exit_code = $unreg_dll.ExitCode
         Write-Verbose "DLL Unregistration Exit Code: $exit_code"
         if($exit_code -ne 0) {
-            Write-Debug "function install-twincat: regsvr32 (uninstall dll) exited with error $exit_code"
+            Write-Debug "function edit-tcinstall: regsvr32 (uninstall dll) exited with error $exit_code"
         } else { Write-Host "Old EtherCAT Topology DLL Successfully Unregistered" }
     } else { Write-Warning "No existing ECTopology DLL Found. Cannot Unregister." }
     Copy-Item -LiteralPath $ethercat_topology_fix -Destination $apps.optional.twincat.ecat_destination -Force
@@ -528,25 +544,86 @@ function install-twincat {
         $exit_code = $register_dll.ExitCode
         Write-Verbose "DLL Registration Exit Code: $exit_code"
         if($exit_code -ne 0) {
-            Write-Debug "function install-twincat: regsvr32 (install dll) exited with error $exit_code"
+            Write-Debug "function edit-tcinstall: regsvr32 (install dll) exited with error $exit_code"
             write-problem "New EtherCAT Topology DLL Failed to Register."
         } else { Write-Host "New EtherCAT Topology DLL Successfully Registered" }
     } else { write-problem "EtherCAT Topology file not found in directory: $($apps.optional.twincat.ecat_destination)" }
 }
-function install-default {
-    Write-Verbose "Applications to be installed: .NET Runtime, ASP.NET Core, Windows Desktop Runtime, Microsoft Edge Web View, aHMI Backend, aHMI Optimate Frontend, aHMI Service Controller"
-    
-    install-application $apps.dependencies.dotnet_runtime -extendedtimeout
-    install-application $apps.dependencies.aspnet_core
-    install-application $apps.dependencies.windows_desktop_runtime
-    install-application $apps.dependencies.msedge_webview2
-
-    install-application $apps.ahmi.backend
-    install-application $apps.ahmi.frontend
-    install-application $apps.ahmi.servicecontroller
+function set-tcroutes { param( $amsnetid )
+    Write-Host "FUNCTION SET-TCROUTES STILL IN DEVELOPMENT"
 }
-#endregion | installation functions
+function import-nuget {
+    Write-Host 'Importing the NuGet Package Provider...'
+    $package_managers_path = 'C:\Program Files\PackageManagement\ProviderAssemblies'
+    $min_nuget_version = '2.8.5.208'
 
+    # check if nuget is installed
+    $is_nuget_installed = Get-PackageProvider -ListAvailable | Where-Object {($_.Name -like "*nuget*") -and ($_.Version -ge $min_nuget_version)} | Out-Null
+    if ($is_nuget_installed.Version -eq [String]::IsNullOrWhiteSpace) { Write-Host 'NuGet already installed and up-to-date enough.'; return $true }
+
+    # check for nuget folder in script dir
+    $nuget_folder = Get-ChildItem -Path $script_path -Recurse | Where-Object {($_.FullName -like '*nuget*') -and ($_.Extension -eq '')} | Select-Object -ExpandProperty FullName
+    if (-not (Test-Path $nuget_folder)) { write-problem 'NuGet folder not found.'; return $false }
+    Write-Debug "function import-nuget nuget folder found at $nuget_folder"
+
+    # check for nuget dll inside of nuget folder
+    $nuget_dll = Get-ChildItem -Path $nuget_folder -Recurse | Where-Object {($_.FullName -like '*nuget*') -and ($_.Extension -eq '.dll')} | Select-Object -ExpandProperty FullName
+    if (-not (Test-Path $nuget_dll)) { write-problem 'NuGet folder found but NuGet DLL not found.'; return $false }
+    Write-Debug "function import-nuget nuget dll found at $nuget_dll"
+
+    # move nuget folder to package manager location
+    Copy-Item -Path $nuget_folder -Destination $package_managers_path -Force -Recurse | Out-Null
+    $folder_moved = Get-ChildItem -Path $package_managers_path -Recurse | Where-Object {($_.FullName -like '*nuget*') -and ($_.Extension -eq '')} | Select-Object -ExpandProperty FullName
+    $dll_moved = Get-ChildItem -Path $package_managers_path -Recurse | Where-Object {($_.FullName -like '*nuget*') -and ($_.Extension -eq '.dll')} | Select-Object -ExpandProperty FullName
+    if (-not ((Test-Path $folder_moved) -or (Test-Path $dll_moved))) { write-problem 'NuGet folder or DLL not found in Package Provider folder.'; return $false }
+    Write-Debug "function import-nuget folder dll successfully moved to $dll_moved"
+
+    # import nuget package provider and check if installed
+    $is_nuget_now_installed = Import-PackageProvider -name NuGet -MinimumVersion $min_nuget_version -Force | Out-Null
+    if ($is_nuget_now_installed.Version -eq [String]::IsNullOrWhiteSpace) { Write-Host 'NuGet Package Provider failed to import.'; return $false }
+    Write-Host 'NuGet Package Provider Successfully Imported.'
+    return $true
+}
+function install-pscmdlets {
+    Write-Host "Installing TwinCAT Powershell Modules..."
+    $current_repos = Get-PSRepository -WarningAction Ignore | Select-Object -Property Name
+    Write-Debug "function install-pscmdlets current repos: $current_repos"
+    $repo_path = 'C:\TwinCAT\PSModules'
+    $repo_name = 'TwinCAT'
+    if ($current_repos -notlike '*twincat*') {
+        Write-Verbose 'TwinCAT repo not found. Repo will be created.'
+        if (-not (Test-Path $repo_path)) { New-Item $repo_path -ItemType Directory -Force | Out-Null; Write-Debug "function install-pscmdlets created directory: $repo_path" }
+        Register-PSRepository -Name $repo_name -SourceLocation $repo_path -InstallationPolicy Trusted | Out-Null
+        Write-Verbose "Repository $repo_name created with path $repo_path"
+    } else { Write-Debug 'function install-pscmdlets repo already exists' }
+    $tc_repo = (Get-PSRepository | Where-Object {$_.Name -eq $repo_name}).SourceLocation
+    foreach ($cmdlet in $apps.optional.twincat.pscmdlets) {
+        Write-Host "Installing Powershell Module: $cmdlet"
+        $nupkg_name = Get-ChildItem -Path "$script_path" -Recurse | Where-Object {($_.FullName -like "*$cmdlet*") -and ($_.Extension -eq '.nupkg')}
+        $nupkg_path = $nupkg_name | Select-Object -ExpandProperty FullName
+        Write-Debug "function install-pscmdlets nupkg path: $nupkg_path"
+        $destination = "$tc_repo\$nupkg_name"
+        Write-Debug "function install-pscmdlets destination path: $destination"
+        Copy-Item -Path $nupkg_path -Destination $destination -Force
+        Install-Module $cmdlet -Force -AllowClobber -AcceptLicense -Scope AllUsers
+        Write-Host "Powershell Module $cmdlet Installed."
+    }
+}
+function install-twincat {
+    install-tcprerequisites
+    Write-Host "Installing TwinCAT..."
+    install-application $apps.optional.twincat -noTimeout
+    edit-tcinstall
+    $nuget_installed = import-nuget
+    if ($nuget_installed) { $cmdlets_installed = install-pscmdlets }
+    else { write-problem 'NuGet not installed. Cannot install TwinCAT Powershell module without NuGet.' }
+    if ($cmdlets_installed) { set-tcroutes }
+    else { write-problem 'TwinCAT Powershell module failed to install. TwinCAT Routes not auto-configured.' }
+}
+#endregion | twincat specific functions
+
+import-nuget
+install-pscmdlets
 
 <# THIS IS WHERE MOST OF THE CODE EXECUTION LIES #>
 function set-software { param( [switch]$default, [switch]$applicationdesigner, [switch]$librarybrowser, [switch]$notepadpp, [switch]$ultravnc, [switch]$twincat, [switch]$devtools, [switch]$is_server)
@@ -597,7 +674,7 @@ function set-hardware { param( [switch]$hostname, [switch]$netcfg )
         }
     }
     if ($netcfg -and ($info_prompt.device_ip.new -ne [string]::IsNullOrWhiteSpace) -and ($info_prompt.device_ip.new -ne $info_prompt.device_ip.current)) {
-
+        Write-Host "NETCFG PART OF SET-HARDWARE FUNCTION STILL IN DEVELOPMENT"
     }
 }
 function set-registries { param( [switch]$plc )
