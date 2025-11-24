@@ -52,8 +52,8 @@ Add-Type -AssemblyName System.Windows.Forms
 
 # probably should leave these variables alone
 $loopback_ip = (Get-NetIPAddress -AddressFamily IPv4 | Where-Object { $_.InterfaceAlias -like "*Loopback*" }).IPAddress
-$current_ip = (Get-NetIPAddress -AddressFamily IPv4 | Where-Object {$_.InterfaceAlias -notlike "*Loopback*" -and $_.IPAddress -notlike "169.*" -and $_.IPAddress -notlike "0.*"} | Select-Object -First 1).IPAddress
-$adapter_to_modify = (Get-NetIPAddress -AddressFamily IPv4 | Where-Object {$_.InterfaceAlias -notlike "*Loopback*" -and $_.IPAddress -notlike "169.*" -and $_.IPAddress -notlike "0.*"} | Select-Object -First 1).InterfaceAlias
+$adapter_to_modify = (Get-NetConnectionProfile).InterfaceAlias # | Where-Object {($_.Name -like "*unidentified*") -and ($_.IPv4Connectivity -like "*local*")} | Select-Object -First 1).InterfaceAlias
+$current_ip = (Get-NetIPAddress -AddressFamily IPv4 | Where-Object {$_.InterfaceAlias -eq $adapter_to_modify} | Select-Object -First 1).IPAddress
 $ahmi_hostname = "hmi.gd.local"     # default ahmi hostname
 $ahmiv2_dependencies_version = "6.0.31"     # version of .net, asp.net, windowsdesktopruntime
 $selection = $null
@@ -79,7 +79,6 @@ Write-Debug "script file location:                          $script_path"
 Write-Debug "hosts file location:                           $hosts_file"
 Write-Debug "current computer hostname:                     $current_hostname"
 Write-Debug "default ahmi server ip address:                $server_ip_address"
-Write-Debug "network adapter to be modified:                $adapter_to_modify"
 Write-Debug "current device network adapter ip address:     $device_ip_address"
 Write-Debug "current expected twincat version:              $twincat_version"
 #endregion - output for debugging
@@ -98,12 +97,13 @@ $info_prompt = [PSCustomObject]@{
         output = $null
     }
     device_ip = @{
-        current = $device_ip_address
+        old = $device_ip_address
         label = "Device IP Address:"
         new = $null
+        adapter = $adapter_to_modify
     }
     device_hostname = @{
-        current = $current_hostname
+        old = $current_hostname
         label = "Device Hostname:"
         new = $null
     }
@@ -172,7 +172,7 @@ $apps = [PSCustomObject]@{
             cert_name = 'BeckhoffAutomationSecurityCertificate'
             drivers = @('tcesb','tcpnp','tcusb')
             ecat_filename = "ectopology"
-            ecat_destination = "C:\TwinCAT\Io\EcTopology.dll"
+            ecat_destination = 'C:\TwinCAT\Io\EcTopology.dll'
             pscmdlets = @('PackageManagement','PowerShellGet','TcXaeMgmt')
         }
         notepadpp = @{
@@ -205,7 +205,7 @@ function exit-application {
 function restart-as-admin { param([switch]$force)
     if ($force -or -not ([Security.Principal.WindowsPrincipal] [Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole] "Administrator")) {
         $path = $PSCommandPath
-        if ($app_debug) { Start-Process powershell -Verb RunAs -ArgumentList "-ExecutionPolicy Bypass", "-WindowStyle Maximized", "-Command `"powershell -File `'$path`'`" -app_debug" }
+        if ($app_debug) { Start-Process powershell -Verb RunAs -ArgumentList "-NoExit", "-ExecutionPolicy Bypass", "-WindowStyle Maximized", "-Command `"powershell -File `'$path`'`" -app_debug" }
         elseif ($app_verbose) { Start-Process powershell -Verb RunAs -ArgumentList "-ExecutionPolicy Bypass", "-WindowStyle Maximized", "-Command `"powershell -File `'$path`'`" -app_verbose" }
         else { Start-Process powershell -Verb RunAs -ArgumentList "-ExecutionPolicy Bypass", "-Command `"[console]::WindowWidth=80; [console]::WindowHeight=30; [console]::BufferWidth=[console]::WindowWidth; powershell -File `'$path`'`"" }
         Exit
@@ -294,7 +294,7 @@ function set-registry { param ( $path, $name, [Int32]$value)
 function get-info { param([switch]$twincat, [switch]$server_ip, [switch] $device_ip, [switch]$hostname)
     Write-Debug "start of get-info function:`ntwincat:     $twincat`nserver ip:   $server_ip`ndevice ip:   $device_ip`nhostname:    $hostname"
     if (($twincat -eq $false) -and ($server_ip -eq $false) -and ($device_ip -eq $false) -and ($hostname -eq $false)) { return $null }
-    $prompt_array = @($info_prompt.twincat.default, $info_prompt.ahmi_server_ip.default, $info_prompt.device_ip.current, $info_prompt.device_hostname.current)
+    $prompt_array = @($info_prompt.twincat.default, $info_prompt.ahmi_server_ip.default, $info_prompt.device_ip.old, $info_prompt.device_hostname.old)
     $prompt_labels = @($info_prompt.twincat.label, $info_prompt.ahmi_server_ip.label, $info_prompt.device_ip.label, $info_prompt.device_hostname.label)
     $text_ref = $prompt_labels | ForEach-Object { ($_ -replace "\s*\(.*\):", "") -replace "\s+", "_" }
 
@@ -408,11 +408,11 @@ function get-info { param([switch]$twincat, [switch]$server_ip, [switch] $device
         if ($server_ip) { Write-Host $($info_prompt.ahmi_server_ip.label) $($info_prompt.ahmi_server_ip.output) }
 
         if (($null -ne $infoForm.Controls["$($text_ref[2])"].Text) -and $device_ip) { $info_prompt.device_ip.new = $infoForm.Controls["$($text_ref[2])"].Text }
-        else { $info_prompt.device_ip.new = $info_prompt.device_ip.current }
+        else { $info_prompt.device_ip.new = $info_prompt.device_ip.old }
         if ($device_ip) { Write-Host $($info_prompt.device_ip.label) $($info_prompt.device_ip.new) }
         
         if (($null -ne $infoForm.Controls["$($text_ref[3])"].Text) -and $hostname) { $info_prompt.device_hostname.new = $infoForm.Controls["$($text_ref[3])"].Text }
-        else { $info_prompt.device_hostname.new = $info_prompt.device_hostname.current }
+        else { $info_prompt.device_hostname.new = $info_prompt.device_hostname.old }
         if ($hostname) { Write-Host $($info_prompt.device_hostname.label) $($info_prompt.device_hostname.new) }
     }
     else { Write-Debug "infoForm cancel button or x button clicked"; exit-application }
@@ -502,7 +502,7 @@ function install-default {
 #region | twincat specific functions
 function install-tcprerequisites {
     Write-Host 'Installing TwinCAT Pre-Requisites...'
-    if (Get-ChildItem Cert:\LocalMachine\TrustedPublisher | Where-Object {$_.Subject -notlike "*Beckhoff*"}) {
+    if (-not (Get-ChildItem Cert:\LocalMachine\TrustedPublisher | Where-Object {$_.Subject -like "*Beckhoff*"})) {
         $cert = Get-ChildItem -Path "$script_path" -Recurse | Where-Object {$_.FullName -like "*$($apps.optional.twincat.cert_name)*"} | Select-Object -ExpandProperty FullName
         Write-Verbose "$(Import-Certificate -FilePath $cert -CertStoreLocation Cert:\LocalMachine\TrustedPublisher)"
         if (Get-ChildItem Cert:\LocalMachine\TrustedPublisher | Where-Object {$_.Subject -like "*Beckhoff*"}) { Write-Host 'Certificate Installed Successfully.' }
@@ -510,7 +510,7 @@ function install-tcprerequisites {
     } else { Write-Host "TwinCAT Certificate already installed." }
     foreach ($driver in $apps.optional.twincat.drivers) {
         $tc_driver_status = pnputil /enum-drivers | findstr /I $driver
-        if ($tc_driver_status -notlike "*$driver*") {
+        if (-not ($tc_driver_status -like "*$driver*")) {
             $driver_path = Get-ChildItem -Path "$script_path" -Recurse | Where-Object {($_.FullName -like "*$driver*") -and ($_.Extension -match '.inf') -and -not ($_.PSIsContainer)} | Select-Object -ExpandProperty FullName
             Write-Verbose "$(pnputil /add-driver $driver_path /install)"
             $install_result = pnputil /enum-drivers | findstr /I $driver
@@ -521,11 +521,12 @@ function install-tcprerequisites {
 }
 function edit-tcinstall {
     Write-Host "Modifying TwinCAT Installation. This will only take a moment."
-    Write-Debug "executing ethercat topology fix."
+    Write-Debug "function edit-tcinstall executing ethercat topology fix."
     $ethercat_topology_fix = Get-ChildItem -Path "$script_path" -Recurse | Where-Object {$_.FullName -like "*$($apps.optional.twincat.ecat_filename)*"} | Select-Object -ExpandProperty FullName
-    Write-Debug "topology fix path: $ethercat_topology_fix"
-    Write-Debug "unregistering existing ectopology dll"
-    $unreg_existing = Test-Path $apps.optional.twincat.ecat_destination | Out-Null
+    Write-Debug "function edit-tcinstall topology fix path: $ethercat_topology_fix"
+    Write-Debug "function edit-tcinstall unregistering existing ectopology dll"
+    $unreg_existing = Test-Path $apps.optional.twincat.ecat_destination
+    Write-Debug "function edit-tcinstall variable value unreg_existing $unreg_existing"
     if ($unreg_existing) {
         $unreg_dll = Start-Process C:\Windows\System32\regsvr32.exe -ArgumentList "/s /u $($apps.optional.twincat.ecat_destination)" -PassThru
         $unreg_dll.WaitForExit(5000)
@@ -536,7 +537,7 @@ function edit-tcinstall {
         } else { Write-Host "Old EtherCAT Topology DLL Successfully Unregistered" }
     } else { Write-Warning "No existing ECTopology DLL Found. Cannot Unregister." }
     Copy-Item -LiteralPath $ethercat_topology_fix -Destination $apps.optional.twincat.ecat_destination -Force
-    $ectopology_moved = Test-Path $apps.optional.twincat.ecat_destination | Out-Null
+    $ectopology_moved = Test-Path $apps.optional.twincat.ecat_destination
     Write-Debug "ethercat topology moved? $ectopology_moved"
     if ($ectopology_moved) {
         $register_dll = Start-Process C:\Windows\System32\regsvr32.exe -ArgumentList "/s $($apps.optional.twincat.ecat_destination)" -PassThru
@@ -550,7 +551,7 @@ function edit-tcinstall {
     } else { write-problem "EtherCAT Topology file not found in directory: $($apps.optional.twincat.ecat_destination)" }
 }
 function set-tcroutes { param( $amsnetid )
-    Write-Host "FUNCTION SET-TCROUTES STILL IN DEVELOPMENT"
+    Write-Error "FUNCTION SET-TCROUTES STILL IN DEVELOPMENT"
 }
 function import-nuget {
     Write-Host 'Importing the NuGet Package Provider...'
@@ -590,13 +591,14 @@ function install-pscmdlets {
     Write-Debug "function install-pscmdlets current repos: $current_repos"
     $repo_path = 'C:\TwinCAT\PSModules'
     $repo_name = 'TwinCAT'
-    if ($current_repos -notlike '*twincat*') {
+    if (-not ($current_repos -like '*twincat*')) {
         Write-Verbose 'TwinCAT repo not found. Repo will be created.'
         if (-not (Test-Path $repo_path)) { New-Item $repo_path -ItemType Directory -Force | Out-Null; Write-Debug "function install-pscmdlets created directory: $repo_path" }
         Register-PSRepository -Name $repo_name -SourceLocation $repo_path -InstallationPolicy Trusted | Out-Null
         Write-Verbose "Repository $repo_name created with path $repo_path"
     } else { Write-Debug 'function install-pscmdlets repo already exists' }
     $tc_repo = (Get-PSRepository | Where-Object {$_.Name -eq $repo_name}).SourceLocation
+    $modules_installed = $true
     foreach ($cmdlet in $apps.optional.twincat.pscmdlets) {
         Write-Host "Installing Powershell Module: $cmdlet"
         $nupkg_name = Get-ChildItem -Path "$script_path" -Recurse | Where-Object {($_.FullName -like "*$cmdlet*") -and ($_.Extension -eq '.nupkg')}
@@ -605,9 +607,12 @@ function install-pscmdlets {
         $destination = "$tc_repo\$nupkg_name"
         Write-Debug "function install-pscmdlets destination path: $destination"
         Copy-Item -Path $nupkg_path -Destination $destination -Force
-        Install-Module $cmdlet -Force -AllowClobber -AcceptLicense -Scope AllUsers
-        Write-Host "Powershell Module $cmdlet Installed."
+        if ($cmdlet -like '*tcxae*') { Install-Module $cmdlet -Force -AllowClobber -Scope AllUsers -Repository $repo_name -AcceptLicense }
+        else { Install-Module $cmdlet -Force -AllowClobber -Scope AllUsers -Repository $repo_name }
+        if ((Get-Module $cmdlet) -eq [String]::IsNullOrWhiteSpace) { write-problem "Powershell Module $cmdlet Failed to Install."; $modules_installed = $false } 
+        else { Write-Host "Powershell Module $cmdlet Installed Successfully." }
     }
+    return $modules_installed
 }
 function install-twincat {
     install-tcprerequisites
@@ -622,11 +627,11 @@ function install-twincat {
 }
 #endregion | twincat specific functions
 
-import-nuget
-install-pscmdlets
 
-<# THIS IS WHERE MOST OF THE CODE EXECUTION LIES #>
+#region | CRITICAL FUNCTIONS
 function set-software { param( [switch]$default, [switch]$applicationdesigner, [switch]$librarybrowser, [switch]$notepadpp, [switch]$ultravnc, [switch]$twincat, [switch]$devtools, [switch]$is_server)
+    Write-Host 'Beginning software configuration.'
+
     #region - output for debugging
     Write-Debug "function set-software install default:                 $default"
     Write-Debug "function set-software install application designer:    $applicationdesigner"
@@ -653,13 +658,15 @@ function set-software { param( [switch]$default, [switch]$applicationdesigner, [
     if ($ultravnc) { install-application $apps.optional.ultravnc }
     if ($twincat) { install-twincat }
     if ($devtools) { move-devtools }
+    Write-Host 'Finished software configuration.'
 } 
 function set-hardware { param( [switch]$hostname, [switch]$netcfg )
+    Write-Host 'Beginning hardware configuration.'
     Write-Debug "function set-hardware netcfg:      $netcfg"
     Write-Debug "function set-hardware hostname:    $hostname"
     # check if hostname was requested, ensure hostname is not empty, and check that hostname has changed
-    if ($hostname -and ($info_prompt.device_hostname.new -ne [string]::IsNullOrWhiteSpace) -and ($info_prompt.device_hostname.new -ne $info_prompt.device_hostname.current)) {
-        Write-Host "Old Device Name: $($info_prompt.device_hostname.current)"
+    if ($hostname -and ($info_prompt.device_hostname.new -ne [string]::IsNullOrWhiteSpace) -and ($info_prompt.device_hostname.new -ne $info_prompt.device_hostname.old)) {
+        Write-Host "Old Device Name: $($info_prompt.device_hostname.old)"
         Write-Host "New Device Name: $($info_prompt.device_hostname.new)"
         $rename_computer = Rename-Computer -NewName $info_prompt.device_hostname.new -Force -PassThru
         Write-Debug "function set-hardware rename computer exit code: $rename_computer"
@@ -673,18 +680,29 @@ function set-hardware { param( [switch]$hostname, [switch]$netcfg )
             Write-Verbose "Function Set-Hardware Failed - New Computer Name: $($rename_computer.NewComputerName)"
         }
     }
-    if ($netcfg -and ($info_prompt.device_ip.new -ne [string]::IsNullOrWhiteSpace) -and ($info_prompt.device_ip.new -ne $info_prompt.device_ip.current)) {
-        Write-Host "NETCFG PART OF SET-HARDWARE FUNCTION STILL IN DEVELOPMENT"
+    if ($netcfg -and ($info_prompt.device_ip.new -ne [string]::IsNullOrWhiteSpace) -and ($info_prompt.device_ip.adapter -ne [string]::IsNullOrWhiteSpace) -and ($info_prompt.device_ip.new -ne $info_prompt.device_ip.old)) {
+        Write-Verbose "Begin Network Configuration"
+        Write-Debug "function set-hardware network adapter $($info_prompt.device_ip.adapter) ip to be changed from $($info_prompt.device_ip.old) to $($info_prompt.device_ip.new)"
+        Remove-NetIPAddress -InterfaceAlias $info_prompt.device_ip.adapter -PrefixOrigin 'Manual' -IncludeAllCompartments -Confirm:$false -ErrorAction Ignore | Out-Null
+        New-NetIPAddress -InterfaceAlias $info_prompt.device_ip.adapter -IPAddress $info_prompt.device_ip.new | Out-Null
+        Set-NetIPAddress -InterfaceAlias $info_prompt.device_ip.adapter -IPAddress $info_prompt.device_ip.new | Out-Null
+        if ((Get-NetIPAddress -InterfaceAlias $info_prompt.device_ip.adapter -AddressFamily IPv4).Address -eq $info_prompt.device_ip.old) {
+            Write-Host "Network Adapter Configuration Failed. Please check your network configuration to see that it has not broken."
+            Write-Verbose "Network Adapter configuration on $($info_prompt.device_ip.adapter) failed to update IP address from $($info_prompt.device_ip.old) to $($info_prompt.device_ip.new)"
+        } else { Write-Host "Network Configured Successfully. IP Address on $($info_prompt.device_ip.adapter) set to $($info_prompt.device_ip.new)" }
     }
+    Write-Host 'Finished hardware configuration.'
 }
 function set-registries { param( [switch]$plc )
+    Write-Error "SET-REGISITRIES FUNCTION STILL IN DEVELOPMENT"
 }
-<# THIS IS WHERE MOST OF THE CODE EXECUTION LIES #>
+function set-aHMIPostConfig {
+    
+}
+#endregion | CRITICAL FUNCTIONS
 
 
 <# BEGIN PROGRAM EXECUTION #>
-
-
 
 # check if admin. if not, restart as admin.
 restart-as-admin
@@ -778,10 +796,12 @@ switch ($selection) {   # this switch serves to get info and run set-software an
         get-info -twincat -server_ip
         Write-Verbose "Additional software to be installed: Application Designer, Library Browser, TwinCAT"
         set-software -default -applicationdesigner -librarybrowser -twincat -is_server
+        set-aHMIPostConfig
     }
 
     2 { [Console]::Title = "aHMI Automated Setup - $($options[$selection]) (Administrator)"      # viewing
         set-software -default
+        set-aHMIPostConfig
     }
 
     3 { [Console]::Title = "aHMI Automated Setup - $($options[$selection]) (Administrator)"      # update
@@ -794,6 +814,7 @@ switch ($selection) {   # this switch serves to get info and run set-software an
         Write-Verbose "Additional software to be installed: Application Designer, Library Browser, Notepad++, UltraVNC"
         set-software -default -applicationdesigner -librarybrowser -notepadpp -ultravnc -is_server
         set-registries -plc
+        set-aHMIPostConfig
     }
 
     5 { [Console]::Title = "aHMI Automated Setup - $($options[$selection]) (Administrator)"      # server on hmi
@@ -802,6 +823,7 @@ switch ($selection) {   # this switch serves to get info and run set-software an
         set-software -default -applicationdesigner -notepadpp -ultravnc -twincat -is_server
         set-hardware -hostname -netcfg
         set-registries
+        set-aHMIPostConfig
     }
 
     6 { [Console]::Title = "aHMI Automated Setup - $($options[$selection]) (Administrator)"      # client
@@ -810,6 +832,7 @@ switch ($selection) {   # this switch serves to get info and run set-software an
         set-software -default -notepadpp -ultravnc -twincat
         set-hardware -hostname -netcfg
         set-registries
+        set-aHMIPostConfig
     }
 
     default { 
