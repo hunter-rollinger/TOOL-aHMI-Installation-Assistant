@@ -17,3 +17,8 @@
 /aHMI[[:space:]]Install[[:space:]]Tool[[:space:]]Dependencies/Optional/HMI[[:space:]]Firmware[[:space:]]Update[[:space:]]Tools.zip filter=lfs diff=lfs merge=lfs -text
 /Win10_22H2.iso filter=lfs diff=lfs merge=lfs -text
 /Win11_25H2.iso filter=lfs diff=lfs merge=lfs -text
+/aHMI[[:space:]]Install[[:space:]]Tool[[:space:]]Dependencies.zip filter=lfs diff=lfs merge=lfs -text
+/aHMI[[:space:]]Install[[:space:]]Tool[[:space:]]Dependencies/Required/aHMIBackend_2.0.0.30_x64.msi filter=lfs diff=lfs merge=lfs -text
+/aHMI[[:space:]]Install[[:space:]]Tool[[:space:]]Dependencies/Required/aHMIOptimateFrontend_2.0.0.30_x64.msi filter=lfs diff=lfs merge=lfs -text
+/aHMI[[:space:]]Install[[:space:]]Tool[[:space:]]Dependencies/aHMI[[:space:]]Development[[:space:]]Tools/HMI[[:space:]]Firmware[[:space:]]Update[[:space:]]Tools.zip filter=lfs diff=lfs merge=lfs -text
+/aHMI[[:space:]]Installation[[:space:]]Assistant.exe filter=lfs diff=lfs merge=lfs -text

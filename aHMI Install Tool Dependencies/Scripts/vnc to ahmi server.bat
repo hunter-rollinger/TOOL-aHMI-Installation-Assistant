@@ -1,0 +1,1 @@
+"%programfiles%\uvnc bvba\UltraVNC\vncviewer.exe" -connect 192.168.1.105 -password jones -autoreconnect 3 -disablesponsor -keepalive 31536000 -restricted -nostatus -notoolbar -fullscreen -shared -nocursor -quickoption 1 -autoscaling -directx
