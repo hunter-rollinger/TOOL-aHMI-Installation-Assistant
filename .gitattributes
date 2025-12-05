@@ -22,3 +22,5 @@
 /aHMI[[:space:]]Install[[:space:]]Tool[[:space:]]Dependencies/Required/aHMIOptimateFrontend_2.0.0.30_x64.msi filter=lfs diff=lfs merge=lfs -text
 /aHMI[[:space:]]Install[[:space:]]Tool[[:space:]]Dependencies/aHMI[[:space:]]Development[[:space:]]Tools/HMI[[:space:]]Firmware[[:space:]]Update[[:space:]]Tools.zip filter=lfs diff=lfs merge=lfs -text
 /aHMI[[:space:]]Installation[[:space:]]Assistant.exe filter=lfs diff=lfs merge=lfs -text
+/aHMI[[:space:]]Install[[:space:]]Tool[[:space:]]Dependencies/Required/aHMIBackend_2.0.0.31_x64.msi filter=lfs diff=lfs merge=lfs -text
+/aHMI[[:space:]]Install[[:space:]]Tool[[:space:]]Dependencies/Required/aHMIOptimateFrontend_2.0.0.31_x64.msi filter=lfs diff=lfs merge=lfs -text

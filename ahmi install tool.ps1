@@ -11,7 +11,7 @@ Clear-Host
 
 # start script timer
 $script_start_time = [DateTime]::Now
-Write-Host "Script starting execution at $script_start_time"
+Write-Output "Script starting execution at $script_start_time"
 Write-Output "Please wait a moment..."
 
 # add modules
@@ -23,11 +23,11 @@ $app_status = Get-Process | Where-Object {$_.MainWindowTitle -like "*aHMI Automa
 if ($app_status) {
     $balloon = New-Object System.Windows.Forms.NotifyIcon
     $path = (Get-Process -id $pid).Path
-    $balloon.Icon = [System.Drawing.Icon]::ExtractAssociatedIcon($path) 
-    $balloon.BalloonTipIcon = [System.Windows.Forms.ToolTipIcon]::Warning 
+    $balloon.Icon = [System.Drawing.Icon]::ExtractAssociatedIcon($path)
+    $balloon.BalloonTipIcon = [System.Windows.Forms.ToolTipIcon]::Warning
     $balloon.BalloonTipText = 'Another instance of the program is already running.'
-    $balloon.BalloonTipTitle = 'aHMI Automated Setup' 
-    $balloon.Visible = $true 
+    $balloon.BalloonTipTitle = 'aHMI Automated Setup'
+    $balloon.Visible = $true
     $balloon.ShowBalloonTip(10000)
     $balloon.Dispose()
     Exit
@@ -65,12 +65,6 @@ $hosts_file = 'C:\Windows\System32\drivers\etc\hosts'   # windows hosts file
 $dependencies_version = '6.0.31'    # ahmi dependencies version
 
 $current_hostname = $env:COMPUTERNAME   # default device name.
-
-$app_install_timeout = [PSCustomObject]@{
-    default = 3
-    extended = 10
-    notimeout = 60
-}
 
 #region - output for debugging
 Write-Debug "ahmi hostname variable:                        $ahmi_hostname"
@@ -163,12 +157,12 @@ $info_prompt = [PSCustomObject]@{
     }
     plc_information = @{
         default_ip = '192.168.1.100'
-        default_ams_netid = "$($info_prompt.plc_information.default_ip).1.1"
+        default_ams_netid = "192.168.1.100.1.1"
         ip_label = 'PLC IP Address:'
         ams_netid_label = 'PLC AMS NetId:'
         ip_output = $null
         ams_netid_output = $null
-    } 
+    }
     ahmi_server_ip = @{
         fallback = "127.0.0.1"
         default = $server_ip_address
@@ -187,8 +181,10 @@ $info_prompt = [PSCustomObject]@{
         new = $null
     }
     autologin_info = @{
+        username_label = 'Username:'
         old_username = $env:USERNAME
         new_username = ''
+        password_label = 'Password:'
         password = ''
     }
 }
@@ -208,27 +204,50 @@ function restart-as-admin { param([switch]$force)
         Exit
     }
 }
+function show-loadingbar { param([ScriptBlock]$condition, [int]$width = 9, [int]$num_dots = 3, [int]$timeout = 60)
+    $stopwatch = [System.Diagnostics.Stopwatch]::StartNew()
+    $position = 0   # start at beginning
+    $direction = 1  # 1 = right | -1 = left
+    Write-Debug "function show-loadingbar:`n`ttimeout is set at $timeout seconds with timeout condition being $timeout_condition`n`tcondition is set to $condition"
+    while ((& $condition) -and ($stopwatch.ElapsedMilliseconds -lt ($timeout * 1000))) {
+        $duration = [Math]::Round($stopwatch.ElapsedMilliseconds) / 1000
+        $minutes_elapsed = [Math]::Round($duration / 60)
+        $seconds_elapsed = [Math]::Round($duration % 60)
+        if ($minutes_elapsed -eq 0) { $elapsed = "$seconds_elapsed seconds" }
+        else { $elapsed = "$minutes_elapsed minutes and $seconds_elapsed seconds" }
+        $dots = '.' * $num_dots
+        $space_before = ' ' * $position
+        $space_after = ' ' * ($width - $position - $num_dots)
+        $frame = "[${space_before}${dots}${space_after}]"
+        Write-Host "`rTime Elapsed: $elapsed | $frame" -NoNewline
+        $position += $direction
+        if (($position -eq 0) -or ($position -eq ($width - $num_dots))) { $direction *= -1 }
+        Start-Sleep -Milliseconds 100
+    }
+    $stopwatch.stop()
+    return [Math]::Round($stopwatch.elapsed.totalseconds)
+}
 function set-firewall { param([switch]$default, [switch]$timesync)
     if (-not (Get-NetFirewallRule -DisplayName "aHMIv2 Backend" -ErrorAction SilentlyContinue) -and $default) {
         Write-Verbose "$(New-NetFirewallRule -DisplayName "aHMIv2 Backend" -Direction Inbound -Action Allow -Protocol TCP -LocalPort 8060 -Profile Any)"
         if (-not (Get-NetFirewallRule -DisplayName "aHMIv2 Backend" -ErrorAction SilentlyContinue)) { Write-Error "Failed to Create Firewall Rule for aHMI Backend." }
-        else { Write-Host "Created Firewall Rule for aHMIv2 Backend." }
-    } else { Write-Host "aHMI Backend Firewall Rule Already Exists." }
+        else { Write-Output "Created Firewall Rule for aHMIv2 Backend." }
+    } else { Write-Output "aHMI Backend Firewall Rule Already Exists." }
     if (-not (Get-NetFirewallRule -DisplayName "Windows Time Service" -ErrorAction SilentlyContinue) -and $timesync) {
         Write-Verbose "$(New-NetFirewallRule -DisplayName "Windows Time Service" -Direction Inbound -Action Allow -Protocol UDP -LocalPort 123 -Profile Any)"
         Write-Verbose "$(New-NetFirewallRule -DisplayName "Windows Time Service" -Direction Outbound -Action Allow -Protocol UDP -LocalPort 123 -Profile Any)"
         if (-not (Get-NetFirewallRule -DisplayName "Windows Time Service" -ErrorAction SilentlyContinue)) { Write-Error "Failed to Create Firewall Rule for Windows Time Service." }
-        else { Write-Host "Created Firewall Rule for Windows Time Service." }
-    } else { Write-Host "aHMI Backend Firewall Rule Already Exists." }
+        else { Write-Output "Created Firewall Rule for Windows Time Service." }
+    } else { Write-Output "aHMI Backend Firewall Rule Already Exists." }
 }
 function add-hostname { param($ip_addr, $hostname, $file)
     $content = "$ip_addr`t$hostname"
     Write-Debug "function add-hostname:`n   file to be modified: $file`n   new info to be added: $content"
     $filter = Get-Content $file | Where-Object {($_ -match "^\s*$ip_addr\s+$hostname\s*$")}
     Write-Debug "function add-hostname file contents filtered:`n$filter"
-    if ($null -eq $filter) { 
-        Add-Content -Path $file -Value $content; 
-        Write-Host "File $file modified successfully."
+    if ($null -eq $filter) {
+        Add-Content -Path $file -Value $content;
+        Write-Output "File $file modified successfully."
     } else { Write-Verbose "No modification necessary for file $file" }
 }
 function set-registry { param ( $path, $name, $value, [switch]$dword, [switch]$string)
@@ -288,10 +307,11 @@ function set-shortcut { param($source, $destination, $arguments, $icon)
     if ($arguments -ne [String]::IsNullOrWhiteSpace) { $shortcut.Arguments = $arguments }
     if ($icon -ne [String]::IsNullOrWhiteSpace) { $shortcut.IconLocation = $icon }
     $shortcut.Save()
+    Write-Output "Shortcut Created at $destination"
 }
 function set-timesync { param([switch]$is_client)
     $time_server = $info_prompt.ahmi_server_ip.output
-    Write-Host "Configuring Windows Time Service."
+    Write-Output "Configuring Windows Time Service."
     $service = 'w32time'
     w32tm.exe /register | Write-Debug
     $status = (Get-Service -Name $service).Status
@@ -300,21 +320,21 @@ function set-timesync { param([switch]$is_client)
         set-registry -path 'HKLM:\SYSTEM\CurrentControlSet\Services\W32Time\Parameters' -name 'LocalNTP' -value 1 -dword
         set-registry -path 'HKLM:\SYSTEM\CurrentControlSet\Services\W32Time\TimeProviders\NtpServer' -name 'Enabled' -value 1 -dword
         set-registry -path 'HKLM:\SYSTEM\CurrentControlSet\Services\W32Time\Config' -name 'AnnounceFlags' -value 5 -dword
-        Write-Host 'Configured Windows Time Service. This device is now a Windows Time Server.'
+        Write-Output 'Configured Windows Time Service. This device is now a Windows Time Server.'
     } else {
         if ($time_server -ne [string]::IsNullOrWhiteSpace) {
             Remove-Item -Path 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\DateTime\Servers' -Recurse -Force -ErrorAction Ignore | Out-Null
             set-registry -path 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\DateTime\Servers' -name '1' -value $time_server -string
             w32tm.exe /config /manualpeerlist:"$($time_server)" | Out-Null
-            Write-Host "Configured Windows Time Service to Synchronize with IP Address: $time_server."
+            Write-Output "Configured Windows Time Service to Synchronize with IP Address: $time_server."
         } else { Write-Error 'Time Server Not Configured. aHMI Server IP is Not Valid.'; Write-Debug 'function set-timesync failed' }
     }
     sc.exe qtriggerinfo w32time delete | Write-Debug
     Set-Service -Name $service -StartupType Automatic
     Start-Service -Name $service
-    Write-Host 'Windows Time Service Restarted.'
+    Write-Output 'Windows Time Service Restarted.'
     if ($is_client) {
-        Write-Host "Time Synchronized with Windows Time Server $time_server."
+        Write-Output "Time Synchronized with Windows Time Server $time_server."
         w32tm.exe /resync
     }
 }
@@ -323,21 +343,21 @@ function set-autologin { param($username, $password)
     set-registry -path $registry_path -name 'AutoAdminLogon' -dword -value 1
     set-registry -path $registry_path -name 'DefaultUserName' -string -value $username
     set-registry -path $registry_path -name 'DefaultPassword' -string -value $password
-    Write-Host "Device Auto-Login Configured:`n`tUsername:`t$username`n`tPassword:`t$password"
+    Write-Output "Device Auto-Login Configured:`n`tUsername:`t$username`n`tPassword:`t$password"
     Set-LocalUser -Name $username -Password (ConvertTo-SecureString $password -AsPlainText -Force)
-    Write-Host "User Login Information Changed:`n`tUsername:`t$username`n`tPassword:`t$password"
+    Write-Output "User Login Information Changed:`n`tUsername:`t$username`n`tPassword:`t$password"
 }
 #endregion | isolated functions
 
 #region | installation functions
-function get-info { param([switch]$twincat, [switch]$server_ip, [switch] $device_ip, [switch]$hostname, [switch]$plc)
+function get-info { param([switch]$twincat, [switch]$server_ip, [switch] $device_ip, [switch]$hostname, [switch]$plc, [switch]$autologin)
     Write-Debug "start of get-info function:`ntwincat:     $twincat`nserver ip:   $server_ip`ndevice ip:   $device_ip`nhostname:    $hostname`nplc:    $plc"
     if (($twincat -eq $false) -and ($server_ip -eq $false) -and ($device_ip -eq $false) -and ($hostname -eq $false) -and ($plc -eq $false)) { return $null }
 
     # these 3 arrays must be changed if any item is added or removed from this form
-    $prompt_array = @($info_prompt.twincat.default, $info_prompt.plc_information.default_ip, $info_prompt.plc_information.default_ams_netid, $info_prompt.ahmi_server_ip.default, $info_prompt.device_ip.old, $info_prompt.device_hostname.old)
-    $prompt_labels = @($info_prompt.twincat.label, $info_prompt.plc_information.ip_label, $info_prompt.plc_information.ams_netid_label, $info_prompt.ahmi_server_ip.label, $info_prompt.device_ip.label, $info_prompt.device_hostname.label)
-    $text_enabled = @($twincat, $plc, $plc, $server_ip, $device_ip, $hostname)
+    $prompt_array = @($info_prompt.twincat.default, $info_prompt.plc_information.default_ip, $info_prompt.plc_information.default_ams_netid, $info_prompt.ahmi_server_ip.default, $info_prompt.device_ip.old, $info_prompt.device_hostname.old, $info_prompt.autologin_info.old_username, '')
+    $prompt_labels = @($info_prompt.twincat.label, $info_prompt.plc_information.ip_label, $info_prompt.plc_information.ams_netid_label, $info_prompt.ahmi_server_ip.label, $info_prompt.device_ip.label, $info_prompt.device_hostname.label, $info_prompt.autologin_info.username_label, $info_prompt.autologin_info.password_label)
+    $text_enabled = @($twincat, $plc, $plc, $server_ip, $device_ip, $hostname, $autologin, $autologin)
 
     $infoForm = New-Object System.Windows.Forms.Form
     $infoForm.Text = "aHMI Automated Setup - Please verify the information shown:"
@@ -413,84 +433,99 @@ function get-info { param([switch]$twincat, [switch]$server_ip, [switch] $device
     $rx_byte = '(?:25[0-5]|2[0-4][0-9]|[01]?[0-9][0-9]?)'
     $rx_ipv4 = "^($rx_byte\.){3}$rx_byte$"
     $rx_ams_netid = "^($rx_byte\.){5}$rx_byte$"
-    $rx_host = '^[A-Za-z][A-Za-z0-9\-]{1,13}[A-Za-z0-9]$'
+    $rx_host = '^[a-zA-Z0-9]{1,14}$'
     $rx_tcat = '^([\d]{4}|[\d]{4}\.[\d]{2})$'
+    $rx_username_invalid = '^[a-zA-Z0-9]{1,20}$'
+    $rx_password_invalid = '^[a-zA-Z0-9]$'
 
     do {
         $input_valid = $true
         $infoForm_result = $null
         $infoForm_result = $infoForm.ShowDialog()
-        Write-Debug "validation status at start of loop: $input_valid"
 
-        if (($infoForm.Controls["$($text_ref[0])"].Text -notmatch $rx_tcat) -and $twincat) {
-            Write-Warning "TwinCAT Version is invalid or contains invalid characters. Correct version example:   4024   -OR-   4024.53"; $input_valid = $false
-            Write-Debug $infoForm.Controls["$($text_ref[0])"].Text
+        if (([System.Management.Automation.Language.CodeGeneration]::EscapeSingleQuotedStringContent($infoForm.Controls[$($text_ref[0])].Text) -notmatch $rx_tcat) -and $twincat) {
+            Write-Warning "TwinCAT Version is invalid or contains invalid characters. Correct version example:   4024   -OR-   4024.53"
+            $input_valid = $false
+            Write-Debug [System.Management.Automation.Language.CodeGeneration]::EscapeSingleQuotedStringContent($infoForm.Controls[$($text_ref[0])].Text)
         }
-        Write-Debug "twincat input is null or whitespace: $([string]::IsNullOrWhiteSpace($infoForm.Controls["$($text_ref[0])"].Text))"
-        Write-Debug "twincat valid result: $input_valid"
 
-        if (($infoForm.Controls["$($text_ref[1])"].Text -notmatch $rx_ipv4) -and $plc) {
-            Write-Warning "PLC IP Address is not valid or contains invalid characters. Correctly formatted example:   192.168.1.100"; $input_valid = $false
-            Write-Debug $infoForm.Controls["$($text_ref[1])"].Text
+        if (([System.Management.Automation.Language.CodeGeneration]::EscapeSingleQuotedStringContent($infoForm.Controls["$($text_ref[1])"].Text) -notmatch $rx_ipv4) -and $plc) {
+            Write-Warning "PLC IP Address is not valid or contains invalid characters. Correctly formatted example:   192.168.1.100"
+            $input_valid = $false
+            Write-Debug [System.Management.Automation.Language.CodeGeneration]::EscapeSingleQuotedStringContent($infoForm.Controls["$($text_ref[1])"].Text)
         }
-        Write-Debug "plc ip address is null or whitespace: $([string]::IsNullOrWhiteSpace($infoForm.Controls["$($text_ref[1])"].Text))"
-        Write-Debug "plc ip address valid result: $input_valid"
-        
-        if (($infoForm.Controls["$($text_ref[2])"].Text -notmatch $rx_ams_netid) -and $plc) {
-            Write-Warning "PLC AMS NetId is not valid or contains invalid characters. Correctly formatted example:   192.168.1.100.1.1"; $input_valid = $false
-            Write-Debug $infoForm.Controls["$($text_ref[2])"].Text
-        }
-        Write-Debug "plc ams net id is null or whitespace: $([string]::IsNullOrWhiteSpace($infoForm.Controls["$($text_ref[2])"].Text))"
-        Write-Debug "plc ams net id valid result: $input_valid"
 
-        if ((($infoForm.Controls["$($text_ref[3])"].Text -notmatch $rx_ipv4) -and -not [string]::IsNullOrWhiteSpace($infoForm.Controls["$($text_ref[3])"].Text)) -and $server_ip) {
-            Write-Warning "aHMI Server IP Address is not valid or contains invalid characters. Correctly formatted example:   192.168.1.105"; $input_valid = $false
-            Write-Debug $infoForm.Controls["$($text_ref[3])"].Text
+        if (([System.Management.Automation.Language.CodeGeneration]::EscapeSingleQuotedStringContent($infoForm.Controls["$($text_ref[2])"].Text) -notmatch $rx_ams_netid) -and $plc) {
+            Write-Warning "PLC AMS NetId is not valid or contains invalid characters. Correctly formatted example:   192.168.1.100.1.1"
+            $input_valid = $false
+            Write-Debug [System.Management.Automation.Language.CodeGeneration]::EscapeSingleQuotedStringContent($infoForm.Controls["$($text_ref[2])"].Text)
         }
-        Write-Debug "server ip is null or whitespace: $([string]::IsNullOrWhiteSpace($infoForm.Controls["$($text_ref[3])"].Text))"
-        Write-Debug "server ip valid result: $input_valid"
 
-        if ((($infoForm.Controls["$($text_ref[4])"].Text -notmatch $rx_ipv4) -and -not [string]::IsNullOrWhiteSpace($infoForm.Controls["$($text_ref[4])"].Text)) -and $device_ip) {
-            Write-Warning "Device IP Address is not valid or contains invalid characters. Correctly formatted example:   192.168.1.105"; $input_valid = $false
-            Write-Debug $infoForm.Controls["$($text_ref[4])"].Text
+        if ((([System.Management.Automation.Language.CodeGeneration]::EscapeSingleQuotedStringContent($infoForm.Controls[$($text_ref[3])].Text) -notmatch $rx_ipv4) -and -not [string]::IsNullOrWhiteSpace($infoForm.Controls[$($text_ref[3])].Text)) -and $server_ip) {
+            Write-Warning "aHMI Server IP Address is not valid or contains invalid characters. Correctly formatted example:   192.168.1.105"
+            $input_valid = $false
+            Write-Debug [System.Management.Automation.Language.CodeGeneration]::EscapeSingleQuotedStringContent($infoForm.Controls["$($text_ref[3])"].Text)
         }
-        Write-Debug "device ip is null or whitespace: $([string]::IsNullOrWhiteSpace($infoForm.Controls["$($text_ref[4])"].Text))"
-        Write-Debug "device ip valid result: $input_valid"
 
-        if ((($infoForm.Controls["$($text_ref[5])"].Text -notmatch $rx_host) -and -not [string]::IsNullOrWhiteSpace($infoForm.Controls["$($text_ref[5])"].Text)) -and $hostname) {
-            Write-Warning "Device Hostname is not valid or contains invalid characters. Please ensure the hostname is between 1 and 15 characters, only contains letters and/or numbers, and that the first character is a letter."; $input_valid = $false
-            Write-Debug $infoForm.Controls["$($text_ref[5])"].Text
+        if ((([System.Management.Automation.Language.CodeGeneration]::EscapeSingleQuotedStringContent($infoForm.Controls[$($text_ref[4])].Text) -notmatch $rx_ipv4) -and -not [string]::IsNullOrWhiteSpace($infoForm.Controls[$($text_ref[4])].Text)) -and $device_ip) {
+            Write-Warning "Device IP Address is not valid or contains invalid characters. Correctly formatted example:   192.168.1.105"
+            $input_valid = $false
+            Write-Debug [System.Management.Automation.Language.CodeGeneration]::EscapeSingleQuotedStringContent($infoForm.Controls[$($text_ref[4])].Text)
         }
-        Write-Debug "hostname is null or whitespace: $([string]::IsNullOrWhiteSpace($infoForm.Controls["$($text_ref[5])"].Text))"
-        Write-Debug "hostname result: $input_valid"
+
+        if ((([System.Management.Automation.Language.CodeGeneration]::EscapeSingleQuotedStringContent($infoForm.Controls[$($text_ref[5])].Text) -notmatch $rx_host) -and -not [string]::IsNullOrWhiteSpace($infoForm.Controls[$($text_ref[5])].Text)) -and $hostname) {
+            Write-Warning "Device Hostname is not valid or contains invalid characters. Please ensure the hostname is between 1 and 15 characters, only contains letters and/or numbers, and that the first character is a letter."
+            $input_valid = $false
+            Write-Debug [System.Management.Automation.Language.CodeGeneration]::EscapeSingleQuotedStringContent($infoForm.Controls[$($text_ref[5])].Text)
+        }
+
+        if ((([System.Management.Automation.Language.CodeGeneration]::EscapeSingleQuotedStringContent($infoForm.Controls[$($text_ref[6])].Text) -notmatch $rx_username_invalid) -and -not [string]::IsNullOrWhiteSpace($infoForm.Controls[$($text_ref[6])].Text)) -and $autologin) {
+            Write-Warning 'Account Username is Invalid. Username must consist of ONLY alphanumeric characters.'
+            $input_valid = $false
+            Write-Debug [System.Management.Automation.Language.CodeGeneration]::EscapeSingleQuotedStringContent($infoForm.Controls[$($text_ref[6])].Text)
+        }
+
+        if ((([System.Management.Automation.Language.CodeGeneration]::EscapeSingleQuotedStringContent($infoForm.Controls[$($text_ref[7])].Text) -notmatch $rx_password_invalid) -and -not [string]::IsNullOrWhiteSpace($infoForm.Controls[$($text_ref[7])].Text)) -and $autologin) {
+            Write-Warning 'Account Password is Invalid. Password must consist of ONLY alphanumeric characters.'
+            $input_valid = $false
+            Write-Debug [System.Management.Automation.Language.CodeGeneration]::EscapeSingleQuotedStringContent($infoForm.Controls[$($text_ref[7])].Text)
+        }
 
         Write-Debug "infoForm_result variable: $infoForm_result"
     } until ($input_valid -or ($infoForm_result -ne [System.Windows.Forms.DialogResult]::OK))
-    
+
     if ($infoForm_result -eq [System.Windows.Forms.DialogResult]::OK) {
         if (($null -ne $infoForm.Controls["$($text_ref[0])"].Text) -and $twincat) { $info_prompt.twincat.output = $infoForm.Controls["$($text_ref[0])"].Text }
         else { $info_prompt.twincat.output = $info_prompt.twincat.default }
-        if ($twincat) { Write-Host $($info_prompt.twincat.label) $($info_prompt.twincat.output) }
-        
+        if ($twincat) { Write-Output $($info_prompt.twincat.label) $($info_prompt.twincat.output) }
+
         if (($null -ne $infoForm.Controls["$($text_ref[1])"].Text) -and $plc) { $info_prompt.plc_information.ip_output = $infoForm.Controls["$($text_ref[1])"].Text }
         else { $info_prompt.plc_information.ip_output = $info_prompt.plc_information.default_ip }
-        if ($plc) { Write-Host $($info_prompt.plc_information.ip_label) $($info_prompt.plc_information.ip_output) }
-        
+        if ($plc) { Write-Output $($info_prompt.plc_information.ip_label) $($info_prompt.plc_information.ip_output) }
+
         if (($null -ne $infoForm.Controls["$($text_ref[2])"].Text) -and $plc) { $info_prompt.plc_information.ams_netid_output = $infoForm.Controls["$($text_ref[2])"].Text }
         else { $info_prompt.plc_information.ams_netid_output = $info_prompt.plc_information.default_ams_netid }
-        if ($plc) { Write-Host $($info_prompt.plc_information.ams_netid_label) $($info_prompt.plc_information.ams_netid_output) }
+        if ($plc) { Write-Output $($info_prompt.plc_information.ams_netid_label) $($info_prompt.plc_information.ams_netid_output) }
 
         if (($null -ne $infoForm.Controls["$($text_ref[3])"].Text) -and $server_ip) { $info_prompt.ahmi_server_ip.output = $infoForm.Controls["$($text_ref[3])"].Text }
         else { $info_prompt.ahmi_server_ip.output = $info_prompt.ahmi_server_ip.default }
-        if ($server_ip) { Write-Host $($info_prompt.ahmi_server_ip.label) $($info_prompt.ahmi_server_ip.output) }
+        if ($server_ip) { Write-Output $($info_prompt.ahmi_server_ip.label) $($info_prompt.ahmi_server_ip.output) }
 
         if (($null -ne $infoForm.Controls["$($text_ref[4])"].Text) -and $device_ip) { $info_prompt.device_ip.new = $infoForm.Controls["$($text_ref[4])"].Text }
         else { $info_prompt.device_ip.new = $info_prompt.device_ip.old }
-        if ($device_ip) { Write-Host $($info_prompt.device_ip.label) $($info_prompt.device_ip.new) }
-        
+        if ($device_ip) { Write-Output $($info_prompt.device_ip.label) $($info_prompt.device_ip.new) }
+
         if (($null -ne $infoForm.Controls["$($text_ref[5])"].Text) -and $hostname) { $info_prompt.device_hostname.new = $infoForm.Controls["$($text_ref[5])"].Text }
         else { $info_prompt.device_hostname.new = $info_prompt.device_hostname.old }
-        if ($hostname) { Write-Host $($info_prompt.device_hostname.label) $($info_prompt.device_hostname.new) }
+        if ($hostname) { Write-Output $($info_prompt.device_hostname.label) $($info_prompt.device_hostname.new) }
+
+        if (($null -ne $infoForm.Controls["$($text_ref[6])"].Text) -and $autologin) { $info_prompt.autologin_info.new_username = $infoForm.Controls["$($text_ref[6])"].Text }
+        else { $info_prompt.autologin_info.new_username = $info_prompt.autologin_info.old_username }
+        if ($autologin) { Write-Output $($info_prompt.autologin_info.username_label) $($info_prompt.autologin_info.new_username) }
+
+        if (($null -ne $infoForm.Controls["$($text_ref[7])"].Text) -and $autologin) { $info_prompt.autologin_info.password = $infoForm.Controls["$($text_ref[7])"].Text }
+        # there is no way to obtain the old password so there is no else statement for the password
+        if ($autologin) { Write-Output $($info_prompt.device_hostname.password_label) $($info_prompt.autologin_info.password) }
     }
     else { Write-Debug "infoForm cancel button or x button clicked"; exit-application }
 }
@@ -506,66 +541,44 @@ function test-installed { param($name, $version)
     Write-Debug "Function test-installed returned with: `n$($result.DisplayName)   $($result.DisplayVersion)   $($result.Publisher)   $($result.InstallDate)"
     return $result
 }
-function install-application { param ($pgm_to_install, [switch]$skip_install_check, [switch]$noTimeout, [switch]$extendedtimeout)
-    $stopwatch = [System.Diagnostics.Stopwatch]::StartNew()
+function install-application { param ($pgm_to_install, [switch]$skip_install_check)
     $pgm = $null
     $find_installer = $pgm_to_install.find_installer
     $pgm_name = Get-ChildItem -Path "$script_path" -Recurse | Where-Object {$_.FullName -like "*$find_installer*"}
-    Write-Host "Attempting to install $pgm_name. Please wait..."
+    Write-Output "Attempting to install $pgm_name. Please wait..."
     $pgm = $pgm_name | Select-Object -ExpandProperty FullName
     Write-Debug "function install-application pgm path: $pgm"
     if ($null -ne $pgm) {
         $is_installed = $null
         $pgm_to_install_name = $pgm_to_install.installed_name
-        if ($null -ne $pgm_to_install.installed_version) { $pgm_to_install_version = $pgm_to_install.installed_version } 
+        if ($null -ne $pgm_to_install.installed_version) { $pgm_to_install_version = $pgm_to_install.installed_version }
         else {$pgm_to_install_version = ""}
         $is_installed = test-installed $pgm_to_install_name $pgm_to_install_version
         if (($null -eq $is_installed) -or ($skip_install_check)) {
-            if ($noTimeout) { $timeout_in_minutes = $app_install_timeout.notimeout }
-            elseif ($extendedtimeout) { $timeout_in_minutes = $app_install_timeout.extended }
-            else { $timeout_in_minutes = $app_install_timeout.default }
-            $timeout = $timeout_in_minutes * 60
-            Write-Debug "function install-application timeout in seconds: $timeout seconds"
             $process = Start-Process $pgm -ArgumentList $pgm_to_install.install_args -PassThru
-            $Host.PrivateData.ProgressForegroundColor = [ConsoleColor]::White
-            $Host.PrivateData.ProgressBackgroundColor = [ConsoleColor]::DarkGray
-            while (-not $process.HasExited -and ($stopwatch.Elapsed.TotalSeconds -lt $timeout)) {
-                $duration = [Math]::Round($stopwatch.ElapsedMilliseconds) / 1000
-                $minutes_elapsed = [Math]::Round($duration / 60)
-                $seconds_elapsed = [Math]::Round($duration % 60)
-                if ($minutes_elapsed -eq 0) { $elapsed = "$seconds_elapsed seconds" }
-                else { $elapsed = "$minutes_elapsed minutes and $seconds_elapsed seconds" }
-                $progress = @{
-                    Activity        = "Installing $pgm_name. This could take up to $timeout_in_minutes minutes."
-                    Status          = "Time Elapsed: $elapsed"
-                    PercentComplete = ([Math]::Round($stopwatch.ElapsedMilliseconds) / ($timeout * 1000)) * 100
-                }
-                Write-Progress @progress
-                Start-Sleep -Milliseconds 1000
-            }
+            Write-Output "Installing $pgm_name. This may take a while."
+            $total_seconds = show-loadingbar -condition { (-not $process.HasExited) }
             if ($process.HasExited) {
                 $is_installed = test-installed $pgm_to_install_name $pgm_to_install_version
                 if ($skip_install_check -or ($null -ne $is_installed)) {
-                    $total_seconds = [Math]::Round($stopwatch.elapsed.totalseconds)
                     $formatted_time = "$([Math]::Round($total_seconds / 60)) Minutes and $([Math]::Round($total_seconds % 60)) Seconds"
                     $end_time = (Get-Date).ToString('HH:mm:ss')
-                    Write-Host "$pgm_name finished installing at $end_time in $formatted_time."
+                    Write-Output "$pgm_name finished installing at $end_time in $formatted_time."
                 }
                 else { Write-Error "$pgm_name may have failed to install." }
             } else {
-                Write-Error "$pgm_name may have failed to install. Timeout of $timeout_in_minutes minutes reached."
+                Write-Error "$pgm_name may have failed to install."
                 $process.Kill()
             }
         } else {
             Write-Warning "$pgm_name is already installed."
         }
     }
-    $stopwatch.stop()
 }
 function install-default {
     Write-Verbose "Applications to be installed: .NET Runtime, ASP.NET Core, Windows Desktop Runtime, Microsoft Edge Web View, aHMI Backend, aHMI Optimate Frontend, aHMI Service Controller"
-    
-    install-application $apps.dotnet_runtime -extendedtimeout
+
+    install-application $apps.dotnet_runtime
     install-application $apps.aspnet_core
     install-application $apps.windows_desktop_runtime
     install-application $apps.msedge_webview2
@@ -582,7 +595,7 @@ function move-devtools {
     $folder = (Get-ChildItem $script_path -Recurse -Attributes Directory | Where-Object {$_.FullName -match "aHMI Development Tools"}).FullName
     Write-Debug "function move-devtools item name: $item_name"
     Copy-Item -Path $folder -Destination $destination_folder
-    Write-Host "Development Tools moved to $destination_folder"
+    Write-Output "Development Tools moved to $destination_folder"
 }
 function add-scripts { param([switch]$restart, [switch]$timesync, [switch]$autovnc)
     if ($restart -or $timesync -or $autovnc) {
@@ -595,33 +608,33 @@ function add-scripts { param([switch]$restart, [switch]$timesync, [switch]$autov
         if ($restart) { set-shortcut -source "$destination\restart device.ps1" -icon "$destination\restart.ico" }
         if ($timesync) { set-shortcut -source "$destination\time sync.ps1" -icon "$destination\sync.ico" }
         if ($autovnc) { set-shortcut -source $vnc_path -destination $desktop -arguments $vnc_args -icon "$destination\af_gear.ico" }
-        Write-Host 'Scripts and Script Shortcuts Created.'
+        Write-Output 'Scripts and Script Shortcuts Created.'
     } else { Write-Debug 'function add-scripts called but no switch was active' }
 }
 #endregion | installation functions
 
 #region | twincat specific functions
 function install-tcprerequisites {
-    Write-Host 'Installing TwinCAT Pre-Requisites...'
+    Write-Output 'Installing TwinCAT Pre-Requisites...'
     if (-not (Get-ChildItem Cert:\LocalMachine\TrustedPublisher | Where-Object {$_.Subject -like "*Beckhoff*"})) {
         $cert = Get-ChildItem -Path "$script_path" -Recurse | Where-Object {$_.FullName -like "*$($apps.twincat.cert_name)*"} | Select-Object -ExpandProperty FullName
         Write-Verbose "$(Import-Certificate -FilePath $cert -CertStoreLocation Cert:\LocalMachine\TrustedPublisher)"
-        if (Get-ChildItem Cert:\LocalMachine\TrustedPublisher | Where-Object {$_.Subject -like "*Beckhoff*"}) { Write-Host 'Certificate Installed Successfully.' }
+        if (Get-ChildItem Cert:\LocalMachine\TrustedPublisher | Where-Object {$_.Subject -like "*Beckhoff*"}) { Write-Output 'Certificate Installed Successfully.' }
         else { Write-Error 'Certificate Failed to Install. A prompt will eventually appear that you will have to click to complete the TwinCAT Runtime installation.' }
-    } else { Write-Host "TwinCAT Certificate already installed." }
+    } else { Write-Output "TwinCAT Certificate already installed." }
     foreach ($driver in $apps.twincat.drivers) {
         $tc_driver_status = pnputil /enum-drivers | findstr /I $driver
         if (-not ($tc_driver_status -like "*$driver*")) {
             $driver_path = Get-ChildItem -Path "$script_path" -Recurse | Where-Object {($_.FullName -like "*$driver*") -and ($_.Extension -match '.inf') -and -not ($_.PSIsContainer)} | Select-Object -ExpandProperty FullName
             Write-Verbose "$(pnputil /add-driver $driver_path /install)"
             $install_result = pnputil /enum-drivers | findstr /I $driver
-            if ($install_result -like "*$driver*") { Write-Host "Driver $driver Installed Successfully." }
+            if ($install_result -like "*$driver*") { Write-Output "Driver $driver Installed Successfully." }
             else{ Write-Error "Driver $driver may have failed to install. A prompt will eventually appear that you will have to click to complete the TwinCAT Runtime installation." }
-        } else { Write-Host "Driver $driver is already installed." }
+        } else { Write-Output "Driver $driver is already installed." }
     }
 }
 function edit-tcinstall {
-    Write-Host "Modifying TwinCAT Installation. This will only take a moment."
+    Write-Output "Modifying TwinCAT Installation. This will only take a moment."
     Write-Debug "function edit-tcinstall executing ethercat topology fix."
     $ethercat_topology_fix = Get-ChildItem -Path "$script_path" -Recurse | Where-Object {$_.FullName -like "*$($apps.twincat.ecat_filename)*"} | Select-Object -ExpandProperty FullName
     Write-Debug "function edit-tcinstall topology fix path: $ethercat_topology_fix"
@@ -635,7 +648,7 @@ function edit-tcinstall {
         Write-Verbose "DLL Unregistration Exit Code: $exit_code"
         if($exit_code -ne 0) {
             Write-Debug "function edit-tcinstall: regsvr32 (uninstall dll) exited with error $exit_code"
-        } else { Write-Host "Old EtherCAT Topology DLL Successfully Unregistered" }
+        } else { Write-Output "Old EtherCAT Topology DLL Successfully Unregistered" }
     } else { Write-Warning "No existing ECTopology DLL Found. Cannot Unregister." }
     Copy-Item -LiteralPath $ethercat_topology_fix -Destination $apps.twincat.ecat_destination -Force
     $ectopology_moved = Test-Path $apps.twincat.ecat_destination
@@ -648,20 +661,20 @@ function edit-tcinstall {
         if($exit_code -ne 0) {
             Write-Debug "function edit-tcinstall: regsvr32 (install dll) exited with error $exit_code"
             Write-Error "New EtherCAT Topology DLL Failed to Register."
-        } else { Write-Host "New EtherCAT Topology DLL Successfully Registered" }
+        } else { Write-Output "New EtherCAT Topology DLL Successfully Registered" }
     } else { Write-Error "EtherCAT Topology file not found in directory: $($apps.twincat.ecat_destination)" }
 }
 function set-tcroutes { param( $amsnetid )      #   INCOMPLETE
     Write-Error "FUNCTION SET-TCROUTES STILL IN DEVELOPMENT"
 }
 function import-nuget {
-    Write-Host 'Importing the NuGet Package Provider...'
+    Write-Output 'Importing the NuGet Package Provider...'
     $package_managers_path = 'C:\Program Files\PackageManagement\ProviderAssemblies'
     $min_nuget_version = '2.8.5.208'
 
     # check if nuget is installed
     $is_nuget_installed = Get-PackageProvider -ListAvailable | Where-Object {($_.Name -like "*nuget*") -and ($_.Version -ge $min_nuget_version)} | Out-Null
-    if ($is_nuget_installed.Version -eq [String]::IsNullOrWhiteSpace) { Write-Host 'NuGet already installed and up-to-date enough.'; return $true }
+    if ($is_nuget_installed.Version -eq [String]::IsNullOrWhiteSpace) { Write-Output 'NuGet already installed and up-to-date enough.'; return $true }
 
     # check for nuget folder in script dir
     $nuget_folder = Get-ChildItem -Path $script_path -Recurse | Where-Object {($_.FullName -like '*nuget*') -and ($_.Extension -eq '')} | Select-Object -ExpandProperty FullName
@@ -681,13 +694,13 @@ function import-nuget {
     Write-Debug "function import-nuget folder dll successfully moved to $dll_moved"
 
     # import nuget package provider and check if installed
-    $is_nuget_now_installed = Import-PackageProvider -name NuGet -MinimumVersion $min_nuget_version -Force | Out-Null
-    if ($is_nuget_now_installed.Version -eq [String]::IsNullOrWhiteSpace) { Write-Host 'NuGet Package Provider failed to import.'; return $false }
-    Write-Host 'NuGet Package Provider Successfully Imported.'
+    $is_nuget_now_installed = Import-PackageProvider -name 'NuGet' -MinimumVersion $min_nuget_version -Force -ForceBootstrap | Out-Null
+    if ($is_nuget_now_installed.Version -eq [String]::IsNullOrWhiteSpace) { Write-Output 'NuGet Package Provider failed to import.'; return $false }
+    Write-Output 'NuGet Package Provider Successfully Imported.'
     return $true
 }
 function install-pscmdlets {
-    Write-Host "Installing TwinCAT Powershell Modules..."
+    Write-Output "Installing TwinCAT Powershell Modules..."
     $current_repos = Get-PSRepository -WarningAction Ignore | Select-Object -Property Name
     Write-Debug "function install-pscmdlets current repos: $current_repos"
     $repo_path = 'C:\TwinCAT\PSModules'
@@ -701,7 +714,7 @@ function install-pscmdlets {
     $tc_repo = (Get-PSRepository | Where-Object {$_.Name -eq $repo_name}).SourceLocation
     $modules_installed = $true
     foreach ($cmdlet in $apps.twincat.pscmdlets) {
-        Write-Host "Installing Powershell Module: $cmdlet"
+        Write-Output "Installing Powershell Module: $cmdlet"
         $nupkg_name = Get-ChildItem -Path "$script_path" -Recurse | Where-Object {($_.FullName -like "*$cmdlet*") -and ($_.Extension -eq '.nupkg')}
         $nupkg_path = $nupkg_name | Select-Object -ExpandProperty FullName
         Write-Debug "function install-pscmdlets nupkg path: $nupkg_path"
@@ -710,14 +723,14 @@ function install-pscmdlets {
         Copy-Item -Path $nupkg_path -Destination $destination -Force
         if ($cmdlet -like '*tcxae*') { Install-Module $cmdlet -Force -AllowClobber -Scope AllUsers -Repository $repo_name -AcceptLicense }
         else { Install-Module $cmdlet -Force -AllowClobber -Scope AllUsers -Repository $repo_name }
-        if ((Get-Module $cmdlet) -eq [String]::IsNullOrWhiteSpace) { Write-Error "Powershell Module $cmdlet Failed to Install."; $modules_installed = $false } 
-        else { Write-Host "Powershell Module $cmdlet Installed Successfully." }
+        if ((Get-Module $cmdlet) -eq [String]::IsNullOrWhiteSpace) { Write-Error "Powershell Module $cmdlet Failed to Install."; $modules_installed = $false }
+        else { Write-Output "Powershell Module $cmdlet Installed Successfully." }
     }
     return $modules_installed
 }
 function install-twincat { param([switch]$is_plc)
     if (-not $is_plc) { install-tcprerequisites }
-    if (-not $is_plc) { install-application $apps.twincat -noTimeout }
+    if (-not $is_plc) { install-application $apps.twincat }
     edit-tcinstall
     $nuget_installed = import-nuget
     if ($nuget_installed) { $cmdlets_installed = install-pscmdlets }
@@ -729,20 +742,20 @@ function install-twincat { param([switch]$is_plc)
 
 
 #region | CRITICAL FUNCTIONS
-function set-software { param( [switch]$default, [switch]$applicationdesigner, [switch]$librarybrowser, [switch]$notepadpp, [switch]$ultravnc, [switch]$twincat, [switch]$devtools,
-    [switch]$timesync, [switch]$scripts, [switch]$is_server, [switch]$is_plc, [switch]$registries, [switch]$autologon)
-    Write-Host 'Beginning software configuration.'
+function set-software { param( [switch]$applicationdesigner, [switch]$librarybrowser, [switch]$notepadpp, [switch]$ultravnc,
+    [switch]$default, [switch]$twincat, [switch]$devtools, [switch]$timesync, [switch]$scripts, [switch]$is_server, [switch]$is_plc, [switch]$registries, [switch]$autologon)
+    Write-Output 'Beginning software configuration.'
     if ($is_server) {$is_client = $false}
     else {$is_client = $true}
-    
+
     if ($default) { install-default }
     set-firewall -timesync:$timesync -default:$default
 
     # if server ip is null (not needed or not input) use device ip for ahmi server in hosts file. else use fallback ip (loopback adapter)
     Write-Debug "prompt server ip output: $($info_prompt.ahmi_server_ip.output)`nprompt device ip output: $($info_prompt.device_ip.new)"
-    if (($null -ne $info_prompt.ahmi_server_ip.output) -and -not $is_server) { add-hostname $info_prompt.ahmi_server_ip.output $ahmi_hostname $hosts_file }
-    elseif (($null -ne $info_prompt.device_ip.new) -and $is_server) { add-hostname $info_prompt.device_ip.new $ahmi_hostname $hosts_file }
-    else { add-hostname $info_prompt.ahmi_server_ip.fallback $ahmi_hostname $hosts_file }
+    if (($null -ne $info_prompt.ahmi_server_ip.output) -and -not $is_server) { add-hostname -ip_addr $info_prompt.ahmi_server_ip.output -hostname $ahmi_hostname -file $hosts_file }
+    elseif (($null -ne $info_prompt.device_ip.new) -and $is_server) { add-hostname -ip_addr $info_prompt.device_ip.new -hostname $ahmi_hostname -file $hosts_file }
+    else { add-hostname -ip_addr $info_prompt.ahmi_server_ip.fallback -hostname $ahmi_hostname -file $hosts_file }
 
     if ($applicationdesigner) { install-application $apps.applicationdesigner }
     if ($librarybrowser) { install-application $apps.librarybrowser }
@@ -755,21 +768,21 @@ function set-software { param( [switch]$default, [switch]$applicationdesigner, [
     if ($registries) { set-registries -is_plc:$is_plc }
     if ($autologon) { set-autologin -username $info_prompt.autologin_info.new_username -password $info_prompt.autologin_info.password }
 
-    Write-Host 'Finished software configuration.'
-} 
+    Write-Output 'Finished software configuration.'
+}
 function set-hardware { param( [switch]$hostname, [switch]$netcfg )
-    Write-Host 'Beginning hardware configuration.'
+    Write-Output 'Beginning hardware configuration.'
     Write-Debug "function set-hardware netcfg:      $netcfg"
     Write-Debug "function set-hardware hostname:    $hostname"
     # check if hostname was requested, ensure hostname is not empty, and check that hostname has changed
     if ($hostname -and ($info_prompt.device_hostname.new -ne [string]::IsNullOrWhiteSpace) -and ($info_prompt.device_hostname.new -ne $info_prompt.device_hostname.old)) {
-        Write-Host "Old Device Name: $($info_prompt.device_hostname.old)"
-        Write-Host "New Device Name: $($info_prompt.device_hostname.new)"
+        Write-Output "Old Device Name: $($info_prompt.device_hostname.old)"
+        Write-Output "New Device Name: $($info_prompt.device_hostname.new)"
         $rename_computer = Rename-Computer -NewName $info_prompt.device_hostname.new -Force -PassThru
         Write-Debug "function set-hardware rename computer exit code: $rename_computer"
         if ($rename_computer.HasSucceeded) {
             Write-Debug "function set-hardware rename computer result: $($rename_computer.HasSucceeded)"
-            Write-Host "Computer Successfully Renamed. New Name: $($rename_computer.NewComputerName)"
+            Write-Output "Computer Successfully Renamed. New Name: $($rename_computer.NewComputerName)"
             Write-Verbose "Function Set-Hardware Success - Old Computer Name: $($rename_computer.OldComputerName)"
         } else {
             Write-Error "Rename Computer Function Failed." - -ErrorAction Continue
@@ -784,11 +797,11 @@ function set-hardware { param( [switch]$hostname, [switch]$netcfg )
         New-NetIPAddress -InterfaceAlias $info_prompt.device_ip.adapter -IPAddress $info_prompt.device_ip.new | Out-Null
         Set-NetIPAddress -InterfaceAlias $info_prompt.device_ip.adapter -IPAddress $info_prompt.device_ip.new | Out-Null
         if ((Get-NetIPAddress -InterfaceAlias $info_prompt.device_ip.adapter -AddressFamily IPv4).Address -eq $info_prompt.device_ip.old) {
-            Write-Host "Network Adapter Configuration Failed. Please check your network configuration to see that it has not broken."
+            Write-Output "Network Adapter Configuration Failed. Please check your network configuration to see that it has not broken."
             Write-Verbose "Network Adapter configuration on $($info_prompt.device_ip.adapter) failed to update IP address from $($info_prompt.device_ip.old) to $($info_prompt.device_ip.new)"
-        } else { Write-Host "Network Configured Successfully. IP Address on $($info_prompt.device_ip.adapter) set to $($info_prompt.device_ip.new)" }
+        } else { Write-Output "Network Configured Successfully. IP Address on $($info_prompt.device_ip.adapter) set to $($info_prompt.device_ip.new)" }
     }
-    Write-Host 'Finished hardware configuration.'
+    Write-Output 'Finished hardware configuration.'
 }
 function set-registries { param( [switch]$is_plc )     #   INCOMPLETE
     Write-Error "SET-REGISITRIES FUNCTION STILL IN DEVELOPMENT"
@@ -797,6 +810,9 @@ function set-registries { param( [switch]$is_plc )     #   INCOMPLETE
 
 
 <# BEGIN PROGRAM EXECUTION #>
+Set-ExecutionPolicy -ExecutionPolicy Bypass -Scope LocalMachine -Force
+Set-ExecutionPolicy -ExecutionPolicy Bypass -Scope CurrentUser -Force
+Set-ExecutionPolicy -ExecutionPolicy Bypass -Scope Process -Force
 expand-zip
 
 #region - create popup to get installation method
@@ -896,28 +912,28 @@ switch ($selection) {   # this switch serves to get info and run set-software an
     }                                                                                               # (checked at end of region: create popup to get installation method)
 
     4 { [Console]::Title = "aHMI Automated Setup - $($options[$selection]) (Administrator)"      # server on plc
-        get-info -device_ip
+        get-info -autologin -twincat
         Write-Verbose "Additional software to be installed: Application Designer, Library Browser, Notepad++, UltraVNC"
-        set-software -default -applicationdesigner -librarybrowser -notepadpp -ultravnc -is_server -timesync -scripts -twincat -is_plc
+        set-software -default -applicationdesigner -librarybrowser -notepadpp -ultravnc -is_server -timesync -scripts -twincat -is_plc -registries -autologon
     }
 
     5 { [Console]::Title = "aHMI Automated Setup - $($options[$selection]) (Administrator)"      # server on hmi
-        get-info -twincat -device_ip -hostname -plc
+        get-info -twincat -device_ip -hostname -plc -autologin
         Write-Verbose "Additional software to be installed: Application Designer, Notepad++, UltraVNC, TwinCAT"
-        set-software -default -applicationdesigner -notepadpp -ultravnc -twincat -is_server -timesync -scripts
+        set-software -default -applicationdesigner -notepadpp -ultravnc -twincat -is_server -timesync -scripts -registries -autologon
         set-hardware -hostname -netcfg
     }
 
     6 { [Console]::Title = "aHMI Automated Setup - $($options[$selection]) (Administrator)"      # client
-        get-info -twincat -device_ip -server_ip -hostname -plc
+        get-info -twincat -device_ip -server_ip -hostname -plc -autologin
         Write-Verbose "Additional software to be installed: Notepad++, UltraVNC, TwinCAT"
         install-application $apps.ahmi_frontend
         install-application $apps.ahmi_servicecontroller
-        set-software -notepadpp -ultravnc -twincat -timesync -scripts
+        set-software -notepadpp -ultravnc -twincat -timesync -scripts -registries -autologon
         set-hardware -hostname -netcfg
     }
 
-    default { 
+    default {
         $popup = New-Object -ComObject WScript.Shell
         $result = $popup.popup("Clicking Ignore will result in only required items being installed with no further configuration.",0,"Selection Result Invalid",5+48)
         switch ($result) {
@@ -929,6 +945,6 @@ switch ($selection) {   # this switch serves to get info and run set-software an
 }
 
 #region - script ending
-Write-Host "Installation Assistant Finished at $(get-duration) taking $script_time to execute."
+Write-Output "Installation Assistant Finished at $(get-duration) taking $script_time to execute."
 exit-application
 #endregion - script ending
